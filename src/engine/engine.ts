@@ -12,12 +12,6 @@
 
 export type Cents = number
 
-export type Situation =
-  | { kind: 'discount'; label: string; currency: string; price: Cents; percentOff: number }
-  | { kind: 'compare'; currency: string; a: Offer; b: Offer }
-  | { kind: 'total'; currency: string; items: LineItem[]; have?: Cents }
-  | { kind: 'time'; label: string; now: string; target: string }
-
 export interface Offer {
   label: string
   price: Cents
@@ -40,25 +34,32 @@ export interface Anchor {
 
 // ---------- money ----------
 
-/** "£12.50", "12,50 €", "$1,299" -> integer cents. Returns null if unreadable. */
+/**
+ * "£12.50", "12,50 €", "$1,299" -> integer cents. Returns null if unreadable
+ * or ambiguous. "2-pack $5.00" reads the figure next to the currency sign;
+ * "3 for 5" has two bare numbers and no sign, so it is refused, not guessed.
+ */
 export function parseMoney(input: string | number): Cents | null {
   if (typeof input === 'number') return Number.isFinite(input) ? Math.round(input * 100) : null
-  let s = input.replace(/[^\d.,-]/g, '')
-  if (!/\d/.test(s)) return null
-  const lastDot = s.lastIndexOf('.')
-  const lastComma = s.lastIndexOf(',')
-  const decimalAt = Math.max(lastDot, lastComma)
-  // A separator followed by exactly 1-2 digits at the end is the decimal mark;
+  const text = input.trim()
+  const signed = text.match(/[$£€₹¥]\s*(\d[\d.,]*)/) ?? text.match(/(\d[\d.,]*)\s*(?:[$£€₹¥]|[A-Z]{3}\b)/)
+  const tokens = text.match(/\d[\d.,]*/g) ?? []
+  const token = signed ? signed[1] : tokens.length === 1 ? tokens[0] : null
+  if (!token) return null
+  const negative = /^\s*[-−]/.test(text) || /[-−]\s*[$£€₹¥]/.test(text)
+  let s = token.replace(/[.,]+$/, '')
+  const decimalAt = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','))
+  const tail = s.length - decimalAt - 1
+  // A separator followed by 1-2 digits at the end is the decimal mark;
   // anything else (1,299 / 1.299.000) is a thousands separator.
-  if (decimalAt !== -1 && s.length - decimalAt - 1 <= 2 && s.length - decimalAt - 1 >= 1) {
-    const whole = s.slice(0, decimalAt).replace(/[.,]/g, '')
-    const frac = s.slice(decimalAt + 1).padEnd(2, '0')
-    s = `${whole || '0'}.${frac}`
+  if (decimalAt !== -1 && tail >= 1 && tail <= 2) {
+    s = `${s.slice(0, decimalAt).replace(/[.,]/g, '') || '0'}.${s.slice(decimalAt + 1).padEnd(2, '0')}`
   } else {
     s = s.replace(/[.,]/g, '')
   }
   const n = Number(s)
-  return Number.isFinite(n) ? Math.round(n * 100) : null
+  if (!Number.isFinite(n)) return null
+  return Math.round(n * 100) * (negative ? -1 : 1)
 }
 
 export function formatMoney(cents: Cents, currency = 'USD'): string {
@@ -105,10 +106,11 @@ const UNIT_TO_BASE: Record<string, { base: string; factor: number }> = {
 }
 
 export function normaliseUnit(unit: string): { base: string; factor: number } {
-  const u = unit.trim().toLowerCase().replace(/\.$/, '').replace(/s$/, '')
+  const u = unit.trim().toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').replace(/(?<!o)s$/, '')
   const alias: Record<string, string> = {
     gram: 'g', kilogram: 'kg', kilo: 'kg', litre: 'l', liter: 'l', millilitre: 'ml',
-    milliliter: 'ml', ounce: 'oz', pound: 'lb', lb: 'lb',
+    milliliter: 'ml', ounce: 'oz', pound: 'lb', lb: 'lb', centilitre: 'cl', centiliter: 'cl',
+    'fluid ounce': 'fl oz', floz: 'fl oz', each: 'item', ea: 'item', pc: 'item', piece: 'item', pack: 'item', ct: 'item', count: 'item',
   }
   const key = alias[u] ?? u
   return UNIT_TO_BASE[key] ?? { base: key || 'item', factor: 1 }
@@ -116,42 +118,61 @@ export function normaliseUnit(unit: string): { base: string; factor: number } {
 
 export interface CompareResult {
   comparable: boolean
-  /** price in cents for the same shared amount of each offer */
-  perShared: [number, number]
-  /** human label for that shared amount, e.g. "100 g" or "1 item" */
-  sharedLabel: string
+  /** why not, when comparable is false */
+  reason?: 'units' | 'numbers'
+  /**
+   * What each option costs for the SAME amount: the bigger pack's amount.
+   * "To get 1 kg: small bags cost 5.00, the big bag costs 4.20." Whole
+   * prices, not per-100-g rates, so nobody has to read 0.42 against 0.50.
+   */
+  costForSame: [Cents, Cents]
+  /** the shared amount in the bigger pack's own words, e.g. "1 kg" or "3 items" */
+  sameLabel: string
   cheaper: 'a' | 'b' | 'same'
+  /** what you save by picking the cheaper one, for that same amount */
+  saving: Cents
   /** how much more the dearer one costs, as a share of the cheaper (0.25 = a quarter more) */
   extraShare: number
 }
 
 export function compare(a: Offer, b: Offer): CompareResult {
+  const none = (reason: 'units' | 'numbers'): CompareResult =>
+    ({ comparable: false, reason, costForSame: [a.price, b.price], sameLabel: '', cheaper: 'same', saving: 0, extraShare: 0 })
+  if (!(a.price > 0) || !(b.price > 0) || !(a.quantity > 0) || !(b.quantity > 0)) return none('numbers')
   const ua = normaliseUnit(a.unit)
   const ub = normaliseUnit(b.unit)
+  if (ua.base !== ub.base) return none('units')
   const qa = a.quantity * ua.factor
   const qb = b.quantity * ub.factor
-  if (ua.base !== ub.base || qa <= 0 || qb <= 0) {
-    return { comparable: false, perShared: [a.price, b.price], sharedLabel: '', cheaper: 'same', extraShare: 0 }
-  }
-  const shared = ua.base === 'g' || ua.base === 'ml' ? 100 : 1
-  const pa = (a.price / qa) * shared
-  const pb = (b.price / qb) * shared
-  // Treat a difference under 1% as "the same": it isn't worth a decision.
-  const low = Math.min(pa, pb)
-  const extraShare = low === 0 ? 0 : Math.abs(pa - pb) / low
-  const cheaper = extraShare < 0.01 ? 'same' : pa < pb ? 'a' : 'b'
+  const bigger = qa >= qb ? a : b
+  const same = Math.max(qa, qb)
+  const ca = Math.round((a.price / qa) * same)
+  const cb = Math.round((b.price / qb) * same)
+  const low = Math.min(ca, cb)
+  const extraShare = Math.abs(ca - cb) / low
+  // Under 1% apart is not worth a decision.
+  const cheaper = extraShare < 0.01 ? 'same' : ca < cb ? 'a' : 'b'
+  const unitWord = normaliseUnit(bigger.unit).base === 'item' ? (bigger.quantity === 1 ? 'item' : 'items') : bigger.unit.trim()
   return {
     comparable: true,
-    perShared: [pa, pb],
-    sharedLabel: `${shared} ${ua.base}`,
+    costForSame: [ca, cb],
+    sameLabel: `${trimNumber(bigger.quantity)} ${unitWord}`,
     cheaper,
+    saving: cheaper === 'same' ? 0 : Math.abs(ca - cb),
     extraShare: cheaper === 'same' ? 0 : extraShare,
   }
+}
+
+export function trimNumber(n: number): string {
+  return String(Math.round(n * 100) / 100)
 }
 
 // ---------- total / do I have enough ----------
 
 export interface TotalResult {
+  /** the lines added up, before tax */
+  subtotal: Cents
+  tax: Cents
   total: Cents
   have?: Cents
   enough?: boolean
@@ -159,10 +180,86 @@ export interface TotalResult {
   difference?: Cents
 }
 
-export function total(items: LineItem[], have?: Cents): TotalResult {
-  const sum = items.reduce((acc, i) => acc + i.amount, 0)
-  if (have === undefined) return { total: sum }
-  return { total: sum, have, enough: have >= sum, difference: Math.abs(have - sum) }
+export function total(items: LineItem[], have?: Cents, taxPercent = 0): TotalResult {
+  const subtotal = items.reduce((acc, i) => acc + i.amount, 0)
+  const tax = Math.round((subtotal * Math.min(Math.max(taxPercent, 0), 100)) / 100)
+  const sum = subtotal + tax
+  if (have === undefined) return { subtotal, tax, total: sum }
+  return { subtotal, tax, total: sum, have, enough: have >= sum, difference: Math.abs(have - sum) }
+}
+
+/** Notes and coins in everyday use, in cents, largest first. `note` marks paper money. */
+const CASH: Record<string, { notes: number[]; coins: number[] }> = {
+  USD: { notes: [10000, 5000, 2000, 1000, 500, 100], coins: [25, 10, 5, 1] },
+  CAD: { notes: [10000, 5000, 2000, 1000, 500], coins: [200, 100, 25, 10, 5] },
+  AUD: { notes: [10000, 5000, 2000, 1000, 500], coins: [200, 100, 50, 20, 10, 5] },
+  GBP: { notes: [5000, 2000, 1000, 500], coins: [200, 100, 50, 20, 10, 5, 2, 1] },
+  EUR: { notes: [10000, 5000, 2000, 1000, 500], coins: [200, 100, 50, 20, 10, 5, 2, 1] },
+  INR: { notes: [50000, 20000, 10000, 5000, 2000, 1000], coins: [1000, 500, 200, 100] },
+  JPY: { notes: [1000000, 500000, 100000], coins: [50000, 10000, 5000, 1000, 500, 100] },
+}
+
+export interface Piece { value: Cents; note: boolean }
+export interface CashPlan {
+  /** what to hand over, largest first */
+  give: Piece[]
+  /** what comes back, largest first (rounded to the smallest coin) */
+  back: Piece[]
+  backTotal: Cents
+}
+
+export function cashKnown(currency: string): boolean {
+  return currency in CASH
+}
+
+/**
+ * One simple way to pay in cash: the fewest notes that cover the total,
+ * and the change to expect. Returns null for currencies we have no table for.
+ */
+export function cashPlan(amount: Cents, currency: string): CashPlan | null {
+  const table = CASH[currency]
+  if (!table || amount <= 0) return null
+  const notes = table.notes
+  const smallestNote = notes[notes.length - 1]
+  // Try "take k notes greedily, then top up with one note that covers the rest".
+  let best: number[] | null = null
+  const taken: number[] = []
+  let rest = amount
+  // Prefer handing over at most three notes; among those, the least overpaid,
+  // then the fewest notes. So 26.69 is a twenty and a ten, not a fifty.
+  const rank = (give: number[]) => {
+    const over = give.reduce((x, y) => x + y, 0) - amount
+    return [give.length <= 3 ? 0 : 1, give.length <= 3 ? over : give.length, give.length, over]
+  }
+  const consider = (give: number[]) => {
+    if (give.reduce((x, y) => x + y, 0) < amount) return
+    if (!best) { best = give; return }
+    const a = rank(give), b = rank(best)
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) { if (a[i] < b[i]) best = give; return }
+    }
+  }
+  for (let guard = 0; guard < 40; guard++) {
+    const cover = [...notes].reverse().find((n) => n >= rest)
+    if (rest <= 0) { consider([...taken]); break }
+    if (cover) consider([...taken, cover])
+    const next = notes.find((n) => n <= rest)
+    if (!next) break
+    taken.push(next)
+    rest -= next
+  }
+  if (!best) return null
+  const give = (best as number[]).sort((x, y) => y - x)
+  const all = [...notes, ...table.coins]
+  const smallest = all[all.length - 1]
+  let change = give.reduce((x, y) => x + y, 0) - amount
+  change = Math.round(change / smallest) * smallest
+  const backTotal = change
+  const back: Piece[] = []
+  for (const d of all) {
+    while (change >= d && back.length < 24) { back.push({ value: d, note: d >= smallestNote }); change -= d }
+  }
+  return { give: give.map((value) => ({ value, note: true })), back, backTotal }
 }
 
 // ---------- time ----------
@@ -189,12 +286,42 @@ export interface TimeResult {
   restMinutes: number
   /** true when the target is earlier on the clock, so it must be tomorrow */
   tomorrow: boolean
+  /** set when the time went by a short while ago: minutes since it passed */
+  missedBy?: number
 }
+
+/** A time that passed this recently is treated as "you just missed it", not "tomorrow". */
+const JUST_MISSED = 180
 
 export function timeUntil(now: number, target: number): TimeResult {
   const tomorrow = target < now
   const minutes = tomorrow ? target + 1440 - now : target - now
-  return { minutes, hours: Math.floor(minutes / 60), restMinutes: minutes % 60, tomorrow }
+  const since = (now - target + 1440) % 1440
+  return {
+    minutes, hours: Math.floor(minutes / 60), restMinutes: minutes % 60, tomorrow,
+    ...(tomorrow && since <= JUST_MISSED ? { missedBy: since } : {}),
+  }
+}
+
+/**
+ * Read a time that may have no am/pm. "3:30" with no marker could be either,
+ * so pick the one a person most likely means given the time now: one that
+ * passed within the last hour (they just missed it), else the next one coming.
+ */
+export function resolveClock(input: string, now: number): number | null {
+  const direct = parseClock(input)
+  if (direct === null) return null
+  const marked = /[ap]\.?m/i.test(input)
+  const hour = Math.floor(direct / 60)
+  const leadingZero = /^\s*0\d/.test(input)
+  if (marked || hour === 0 || hour > 12 || leadingZero) return direct
+  const am = hour === 12 ? direct - 720 : direct
+  const pm = am + 720
+  const since = (t: number) => (now - t + 1440) % 1440
+  const until = (t: number) => (t - now + 1440) % 1440
+  const justPassed = [am, pm].filter((t) => since(t) > 0 && since(t) <= 60)
+  if (justPassed.length) return justPassed[0]
+  return until(am) <= until(pm) ? am : pm
 }
 
 export function formatDuration(minutes: number): string {
@@ -212,6 +339,61 @@ export function formatClock(mins: number): string {
   const m = mins % 60
   const h12 = h % 12 === 0 ? 12 : h % 12
   return `${h12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+}
+
+// ---------- dates (bills) ----------
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+export interface Ymd { y: number; m: number; d: number }
+
+function validYmd(y: number, m: number, d: number): Ymd | null {
+  if (!(y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1)) return null
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return d <= last ? { y, m, d } : null
+}
+
+/**
+ * "2026-11-28", "28 Nov 2026", "November 28, 2026", "28 Nov" (year from `today`).
+ * All-numeric dates like 03/04/2026 are refused unless only one reading is
+ * possible, because day/month order differs by country and a wrong guess
+ * moves a due date by months.
+ */
+export function parseDate(input: string, today: Ymd): Ymd | null {
+  const s = input.trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1').replace(/,/g, ' ')
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (m) return validYmd(+m[1], +m[2], +m[3])
+  const named = s.match(/^(\d{1,2})\s+([a-z]{3,})\.?(?:\s+(\d{4}))?$/) // 28 nov 2026
+  const named2 = s.match(/^([a-z]{3,})\.?\s+(\d{1,2})(?:\s+(\d{4}))?$/) // nov 28 2026
+  const pick = named ? { d: +named[1], mon: named[2], y: named[3] } : named2 ? { d: +named2[2], mon: named2[1], y: named2[3] } : null
+  if (pick) {
+    const mi = MONTHS.indexOf(pick.mon.slice(0, 3))
+    if (mi === -1) return null
+    if (pick.y) return validYmd(+pick.y, mi + 1, pick.d)
+    // No year printed: take the next time that date comes round.
+    const thisYear = validYmd(today.y, mi + 1, pick.d)
+    if (thisYear && daysBetween(today, thisYear) >= -31) return thisYear
+    return validYmd(today.y + 1, mi + 1, pick.d)
+  }
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
+  if (m) {
+    const a = +m[1], b = +m[2], y = +m[3] < 100 ? 2000 + +m[3] : +m[3]
+    if (a > 12 && b <= 12) return validYmd(y, b, a)
+    if (b > 12 && a <= 12) return validYmd(y, a, b)
+    if (a === b) return validYmd(y, a, b)
+    return null
+  }
+  return null
+}
+
+/** Whole days from `from` to `to`. Negative when `to` is in the past. */
+export function daysBetween(from: Ymd, to: Ymd): number {
+  return Math.round((Date.UTC(to.y, to.m - 1, to.d) - Date.UTC(from.y, from.m - 1, from.d)) / 86_400_000)
+}
+
+export function formatDate(d: Ymd): string {
+  return new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(d.y, d.m - 1, d.d)))
 }
 
 // ---------- anchors: turning an amount into something familiar ----------

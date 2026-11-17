@@ -7,7 +7,7 @@ import { InferenceMode } from 'firebase/ai'
  * "Where does this run?" panel in the UI, so what the app tells the user
  * can never drift from what the code does.
  */
-export type RouteId = 'readPhoto' | 'readPhotoWithConsent' | 'readText'
+export type RouteId = 'privatePhoto' | 'privateText' | 'consentPhoto' | 'text' | 'longText'
 
 export interface Route {
   id: RouteId
@@ -15,31 +15,55 @@ export interface Route {
   mode: InferenceMode
   where: string
   why: string
+  /** does this route take an image? decides what the on-device session is created for */
+  image: boolean
 }
 
 export const ROUTES: Record<RouteId, Route> = {
-  readPhoto: {
-    id: 'readPhoto',
-    job: 'Read numbers from a photo',
+  privatePhoto: {
+    id: 'privatePhoto',
+    job: 'Read a photo',
     mode: InferenceMode.ONLY_ON_DEVICE,
     where: 'This device only',
-    why: 'Payslips, bank screens and prescriptions are private. The photo never leaves your device, and it works with no signal.',
+    why: 'A photo of a bill, a payslip or a receipt is private. It is read here and never uploaded, and it works with no signal.',
+    image: true,
   },
-  readPhotoWithConsent: {
-    id: 'readPhotoWithConsent',
-    job: 'Read a photo when this device has no built-in model',
+  privateText: {
+    id: 'privateText',
+    job: 'Read text while "Keep it on this device" is on',
+    mode: InferenceMode.ONLY_ON_DEVICE,
+    where: 'This device only',
+    why: 'Pasted text from a bill or a bank message gets the same promise as a photo: it does not leave the device.',
+    image: false,
+  },
+  consentPhoto: {
+    id: 'consentPhoto',
+    job: 'Read a photo on a device with no built-in model',
     mode: InferenceMode.ONLY_IN_CLOUD,
     where: 'Cloud, only after you say yes',
-    why: 'Some devices cannot run a model. We ask before each photo is sent, instead of sending it silently.',
+    why: 'Phones and older computers cannot run a model. The app asks before each photo is sent, instead of sending it silently.',
+    image: true,
   },
-  readText: {
-    id: 'readText',
-    job: 'Read numbers from text you type or paste',
+  text: {
+    id: 'text',
+    job: 'Read a short sentence you type',
     mode: InferenceMode.PREFER_ON_DEVICE,
     where: 'This device first, cloud if needed',
-    why: 'Fast and free on-device. Falls back to the cloud so it still works everywhere.',
+    why: 'Free and private when the device can do it. Falls back to the cloud so it still works on any phone.',
+    image: false,
+  },
+  longText: {
+    id: 'longText',
+    job: 'Read a long pasted document',
+    mode: InferenceMode.PREFER_IN_CLOUD,
+    where: 'Cloud first, this device if offline',
+    why: 'The on-device model can only hold a few thousand words. Long text goes to the larger cloud model, and still works offline on-device with the start of the text.',
+    image: false,
   },
 }
+
+/** Text longer than this is routed to `longText`. On-device context is small. */
+export const LONG_TEXT = 3000
 
 /** Jobs that never touch a model at all. Shown in the same panel. */
 export const NO_MODEL_JOBS = [

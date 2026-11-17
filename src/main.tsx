@@ -1,10 +1,23 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 
+// The evaluation page and its test images are only downloaded when asked for.
+const Eval = lazy(() => import('./eval/Eval.tsx').then((m) => ({ default: m.Eval })))
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {new URLSearchParams(location.search).has('eval') ? <Suspense fallback={null}><Eval /></Suspense> : <App />}
   </StrictMode>,
 )
+
+// Offline shell. Production only: in development it would cache stale modules.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+      const urls = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin))
+      reg.active?.postMessage({ type: 'cache', urls })
+    }).catch(() => { /* the app works without it */ })
+  })
+}

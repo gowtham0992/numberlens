@@ -1,24 +1,26 @@
 import {
-  bestAnchor, compare, discount, formatClock, formatDuration, formatMoney, parseClock, parseMoney,
-  shareWords, timeUntil, total, type Anchor, type AnchorMatch, type CompareResult, type DiscountResult,
-  type Situation, type TimeResult, type TotalResult,
+  bestAnchor, cashPlan, compare, daysBetween, discount, formatClock, formatDate, formatDuration, formatMoney,
+  parseClock, parseDate, parseMoney, resolveClock, shareWords, timeUntil, total,
+  type Anchor, type AnchorMatch, type CashPlan, type CompareResult, type DiscountResult, type TimeResult,
+  type TotalResult, type Ymd,
 } from '../engine/engine'
+import type { Kind, OfferFields, Reading } from '../engine/interpret'
 
-export type Kind = 'discount' | 'compare' | 'total' | 'time'
+export type { Kind }
 
 /** What the person sees and can correct: plain strings, exactly as typed or read. */
 export interface Draft {
   currency: string
   discount: { label: string; price: string; percentOff: string }
-  compare: { a: OfferDraft; b: OfferDraft }
-  total: { items: { label: string; amount: string }[]; have: string }
+  compare: { a: OfferFields; b: OfferFields }
+  total: { items: { label: string; amount: string }[]; have: string; taxPercent: string; printedTotal: string }
   time: { label: string; now: string; target: string }
+  bill: { label: string; amount: string; due: string; usual: string }
 }
-export interface OfferDraft { label: string; price: string; quantity: string; unit: string }
 
-function clockNow(): string {
+export function clockNow(): string {
   const d = new Date()
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+  return formatClock(d.getHours() * 60 + d.getMinutes())
 }
 
 export function emptyDraft(currency = 'USD'): Draft {
@@ -26,65 +28,70 @@ export function emptyDraft(currency = 'USD'): Draft {
     currency,
     discount: { label: '', price: '', percentOff: '' },
     compare: {
-      a: { label: 'First', price: '', quantity: '', unit: 'g' },
-      b: { label: 'Second', price: '', quantity: '', unit: 'g' },
+      a: { label: 'First one', price: '', quantity: '', unit: 'g' },
+      b: { label: 'Second one', price: '', quantity: '', unit: 'g' },
     },
-    total: { items: [{ label: '', amount: '' }], have: '' },
+    total: { items: [{ label: '', amount: '' }], have: '', taxPercent: '', printedTotal: '' },
     time: { label: '', now: clockNow(), target: '' },
+    bill: { label: '', amount: '', due: '', usual: '' },
   }
+}
+
+function isoIn(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export const EXAMPLES: { kind: Kind; title: string; hint: string; fill: (d: Draft) => Draft }[] = [
   {
     kind: 'discount', title: 'A sale tag', hint: 'Jacket, 30% off',
-    fill: (d) => ({ ...d, discount: { label: 'Rain jacket', price: '40.00', percentOff: '30' } }),
+    fill: (d) => ({ ...d, discount: { label: 'Rain jacket', price: '40', percentOff: '30' } }),
   },
   {
-    kind: 'compare', title: 'Two pack sizes', hint: 'Which rice is cheaper?',
+    kind: 'compare', title: 'A multi-buy deal', hint: '3 for 5, or 1.89 each?',
     fill: (d) => ({
       ...d,
       compare: {
-        a: { label: 'Small bag', price: '2.50', quantity: '500', unit: 'g' },
-        b: { label: 'Big bag', price: '4.20', quantity: '1', unit: 'kg' },
+        a: { label: '3 pack', price: '5', quantity: '3', unit: 'item' },
+        b: { label: 'Single', price: '1.89', quantity: '1', unit: 'item' },
       },
     }),
   },
   {
-    kind: 'total', title: 'A shopping basket', hint: 'Is a 10 note enough?',
+    kind: 'total', title: 'A basket at the till', hint: 'Is a 10 note enough?',
     fill: (d) => ({
       ...d,
       total: {
-        items: [
-          { label: 'Milk', amount: '1.89' }, { label: 'Bread', amount: '2.50' },
-          { label: 'Eggs', amount: '3.99' },
-        ],
-        have: '10',
+        items: [{ label: 'Milk', amount: '1.89' }, { label: 'Bread', amount: '2.50' }, { label: 'Eggs', amount: '3.99' }],
+        have: '10', taxPercent: '', printedTotal: '',
       },
     }),
   },
   {
     kind: 'time', title: 'A departure board', hint: 'Bus leaves at 3:30 pm',
-    fill: (d) => ({ ...d, time: { label: 'The bus', now: '14:05', target: '3:30 pm' } }),
+    fill: (d) => ({ ...d, time: { label: 'The bus', now: '2:05 pm', target: '3:30 pm' } }),
+  },
+  {
+    kind: 'bill', title: 'A bill to pay', hint: 'How much, and by when?',
+    fill: (d) => ({ ...d, bill: { label: 'Electricity', amount: '84.20', due: isoIn(12), usual: '67' } }),
   },
 ]
 
-/** Copy a Situation the model read into the editable draft. */
-export function applySituation(d: Draft, s: Situation): Draft {
-  const plain = (cents: number) => (cents / 100).toFixed(2)
-  switch (s.kind) {
+/** Copy what the model read into the editable draft. Fields it did not read are cleared, never left stale. */
+export function applyReading(d: Draft, r: Reading): Draft {
+  const currency = r.currency ?? d.currency
+  switch (r.kind) {
     case 'discount':
-      return { ...d, currency: s.currency, discount: { label: s.label, price: plain(s.price), percentOff: String(s.percentOff) } }
-    case 'compare': {
-      const o = (x: typeof s.a): OfferDraft => ({ label: x.label, price: plain(x.price), quantity: String(x.quantity), unit: x.unit })
-      return { ...d, currency: s.currency, compare: { a: o(s.a), b: o(s.b) } }
-    }
+      return { ...d, currency, discount: { label: r.label, price: r.price, percentOff: r.percentOff } }
+    case 'compare':
+      return { ...d, currency, compare: { a: { ...r.a, unit: r.a.unit || 'g' }, b: { ...r.b, unit: r.b.unit || 'g' } } }
     case 'total':
-      return {
-        ...d, currency: s.currency,
-        total: { items: s.items.map((i) => ({ label: i.label, amount: plain(i.amount) })), have: d.total.have },
-      }
+      return { ...d, currency, total: { items: r.items, have: r.have ?? '', taxPercent: '', printedTotal: r.printedTotal ?? '' } }
     case 'time':
-      return { ...d, time: { label: s.label, now: s.now, target: s.target } }
+      return { ...d, time: { label: r.label, target: r.target, now: r.now ?? clockNow() } }
+    case 'bill':
+      return { ...d, currency, bill: { label: r.label, amount: r.amount, due: r.due, usual: d.bill.usual } }
   }
 }
 
@@ -92,9 +99,10 @@ export function applySituation(d: Draft, s: Situation): Draft {
 
 export type Answer =
   | { kind: 'discount'; label: string; r: DiscountResult }
-  | { kind: 'compare'; a: OfferDraft; b: OfferDraft; r: CompareResult }
-  | { kind: 'total'; items: { label: string; amount: number }[]; r: TotalResult }
-  | { kind: 'time'; label: string; now: number; target: number; r: TimeResult }
+  | { kind: 'compare'; a: string; b: string; r: CompareResult }
+  | { kind: 'total'; items: { label: string; amount: number }[]; r: TotalResult; cash: CashPlan | null }
+  | { kind: 'time'; now: number; target: number; r: TimeResult }
+  | { kind: 'bill'; amount: number; due: Ymd; days: number; usual?: number }
 
 export interface Told {
   answer: Answer
@@ -102,127 +110,240 @@ export interface Told {
   headline: string
   /** A supporting line. */
   detail: string
+  /** Extra plain facts, each its own short line. */
+  notes: { text: string; tone: 'ok' | 'warn' }[]
+  /** 'warn' when the answer is bad news or needs care. */
+  tone: 'ok' | 'warn'
   /** The amount worth comparing against the person's yardsticks, if any. */
   anchorAmount?: number
   anchor?: AnchorMatch | null
-  /** Every figure a rephrased sentence is allowed to mention. */
-  facts: string[]
 }
 
-/** Work out the answer for the current tab. Returns null while fields are incomplete. */
-export function tell(kind: Kind, d: Draft, anchors: Anchor[]): Told | null {
+export interface Outcome {
+  told: Told | null
+  /** field key -> what is wrong with it, shown under that field */
+  problems: Record<string, string>
+  /** when there is no answer yet: the one thing still needed */
+  need?: string
+}
+
+const MONEY_HINT = 'Type an amount like 12.50'
+
+/** A typed amount that must be above zero. `undefined` when the box is empty. */
+function amount(input: string, key: string, problems: Record<string, string>): number | undefined {
+  if (!input.trim()) return undefined
+  const cents = parseMoney(input)
+  if (cents === null) { problems[key] = MONEY_HINT; return undefined }
+  if (cents <= 0) { problems[key] = 'This needs to be more than zero'; return undefined }
+  return cents
+}
+
+/** Work out the answer for the current tab. */
+export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outcome {
   const m = (c: number) => formatMoney(c, d.currency)
+  const problems: Record<string, string> = {}
+  const none = (need: string): Outcome => ({ told: null, problems, need })
 
   if (kind === 'discount') {
-    const price = parseMoney(d.discount.price)
-    const pct = Number(d.discount.percentOff)
-    if (price === null || price <= 0 || !(pct > 0 && pct <= 100)) return null
+    const price = amount(d.discount.price, 'discount.price', problems)
+    const pctText = d.discount.percentOff.trim()
+    const pct = Number(pctText.replace('%', ''))
+    if (pctText && !(pct > 0 && pct <= 100)) problems['discount.percentOff'] = 'Type a number from 1 to 100'
+    if (price === undefined) return none('Add the price on the tag.')
+    if (!pctText || problems['discount.percentOff']) return none('Add the percent off.')
     const r = discount(price, pct)
     const anchor = bestAnchor(r.pay, anchors)
-    const off = shareWords(pct / 100)
     return {
-      answer: { kind, label: d.discount.label || 'This', r },
-      headline: `You pay ${m(r.pay)}`,
-      detail: `You save ${m(r.save)}. That is ${off} off the price.`,
-      anchorAmount: r.pay, anchor,
-      facts: [`full price ${m(r.price)}`, `you pay ${m(r.pay)}`, `you save ${m(r.save)}`, `that is ${off} off`,
-        ...(anchor ? [`${m(r.pay)} is ${anchor.phrase}`] : [])],
+      problems,
+      told: {
+        answer: { kind, label: d.discount.label || 'This', r },
+        headline: `You pay ${m(r.pay)}`,
+        detail: `You save ${m(r.save)}. That is ${shareWords(pct / 100)} off the price.`,
+        notes: [], tone: 'ok', anchorAmount: r.pay, anchor,
+      },
     }
   }
 
   if (kind === 'compare') {
-    const { a, b } = d.compare
-    const pa = parseMoney(a.price), pb = parseMoney(b.price)
-    const qa = Number(a.quantity), qb = Number(b.quantity)
-    if (pa === null || pb === null || !(qa > 0) || !(qb > 0)) return null
+    const side = (o: OfferFields, key: 'a' | 'b') => {
+      const price = amount(o.price, `compare.${key}.price`, problems)
+      const q = Number(o.quantity)
+      if (o.quantity.trim() && !(q > 0)) problems[`compare.${key}.quantity`] = 'Type how much you get, like 500'
+      return { label: o.label.trim() || (key === 'a' ? 'First one' : 'Second one'), price, quantity: q > 0 ? q : undefined, unit: o.unit }
+    }
+    const a = side(d.compare.a, 'a'), b = side(d.compare.b, 'b')
+    if (a.price === undefined || b.price === undefined) return none('Add both prices.')
+    if (a.quantity === undefined || b.quantity === undefined) return none('Add how much you get for each price.')
     const r = compare(
-      { label: a.label, price: pa, quantity: qa, unit: a.unit },
-      { label: b.label, price: pb, quantity: qb, unit: b.unit },
+      { label: a.label, price: a.price, quantity: a.quantity, unit: a.unit },
+      { label: b.label, price: b.price, quantity: b.quantity, unit: b.unit },
     )
+    const answer: Answer = { kind, a: a.label, b: b.label, r }
     if (!r.comparable) {
       return {
-        answer: { kind, a, b, r },
-        headline: 'These can’t be compared',
-        detail: 'One is measured by weight and the other by volume or count. Pick the same kind of unit for both.',
-        facts: [],
+        problems,
+        told: {
+          answer, tone: 'warn', notes: [],
+          headline: 'These can’t be compared',
+          detail: 'One is sold by weight and the other by volume or by count. Pick the same kind of unit for both.',
+        },
       }
     }
+    const line = `To get ${r.sameLabel}: ${a.label} costs ${m(r.costForSame[0])}, ${b.label} costs ${m(r.costForSame[1])}.`
     if (r.cheaper === 'same') {
-      return {
-        answer: { kind, a, b, r },
-        headline: 'They cost the same',
-        detail: `For ${r.sharedLabel}, both cost about ${m(Math.round(r.perShared[0]))}. Pick whichever size suits you.`,
-        facts: [`both cost about ${m(Math.round(r.perShared[0]))} for ${r.sharedLabel}`],
-      }
+      return { problems, told: { answer, tone: 'ok', notes: [], headline: 'They cost the same', detail: `${line} Pick whichever size suits you.` } }
     }
     const win = r.cheaper === 'a' ? a : b
-    const lose = r.cheaper === 'a' ? b : a
-    const more = r.extraShare >= 1.05 ? 'more than double' : r.extraShare >= 0.95 ? 'double' : `${shareWords(r.extraShare)} more`
     return {
-      answer: { kind, a, b, r },
-      headline: `${win.label} is cheaper`,
-      detail: `${lose.label} costs ${more} for the same amount.`,
-      facts: [`${win.label} is cheaper`, `${lose.label} costs ${more} for the same amount`,
-        `${a.label}: ${m(Math.round(r.perShared[0]))} for ${r.sharedLabel}`,
-        `${b.label}: ${m(Math.round(r.perShared[1]))} for ${r.sharedLabel}`],
+      problems,
+      told: {
+        answer, tone: 'ok', notes: [],
+        headline: `${win.label} is cheaper`,
+        detail: `${line} You save ${m(r.saving)}.`,
+      },
     }
   }
 
   if (kind === 'total') {
-    const items = d.total.items
-      .map((i) => ({ label: i.label || 'Item', amount: parseMoney(i.amount) }))
-      .filter((i): i is { label: string; amount: number } => i.amount !== null && i.amount > 0)
-    if (items.length === 0) return null
-    const have = d.total.have.trim() ? parseMoney(d.total.have) ?? undefined : undefined
-    const r = total(items, have)
+    const items: { label: string; amount: number }[] = []
+    d.total.items.forEach((it, i) => {
+      const cents = amount(it.amount, `total.items.${i}`, problems)
+      if (cents !== undefined) items.push({ label: it.label.trim() || 'Item', amount: cents })
+    })
+    const have = amount(d.total.have, 'total.have', problems)
+    const taxText = d.total.taxPercent.trim()
+    const tax = Number(taxText.replace('%', ''))
+    if (taxText && !(tax >= 0 && tax <= 50)) problems['total.taxPercent'] = 'Type a number from 0 to 50'
+    if (items.length === 0) return none('Add at least one price.')
+    const r = total(items, have, taxText && !problems['total.taxPercent'] ? tax : 0)
     const anchor = bestAnchor(r.total, anchors)
-    const facts = [`total ${m(r.total)}`, ...(anchor ? [`${m(r.total)} is ${anchor.phrase}`] : [])]
+    const notes: Told['notes'] = []
+    if (r.tax > 0) notes.push({ text: `That includes ${m(r.tax)} of tax.`, tone: 'ok' })
+    const printed = d.total.printedTotal.trim() ? parseMoney(d.total.printedTotal) : null
+    if (printed !== null && printed > 0) {
+      notes.push(Math.abs(printed - r.total) <= 1
+        ? { text: `This matches the total printed on the receipt.`, tone: 'ok' }
+        : { text: `The receipt says ${m(printed)}, but these lines add up to ${m(r.total)}. A line may be missing or misread.`, tone: 'warn' })
+    }
+    // What to hand over: for the whole total when there is enough (or no amount given).
+    const cash = r.have === undefined || r.enough ? cashPlan(r.total, d.currency) : null
+    const answer: Answer = { kind, items, r, cash }
+    const count = `${items.length} ${items.length === 1 ? 'thing' : 'things'} added up.`
     if (r.have === undefined) {
-      return { answer: { kind, items, r }, headline: `It comes to ${m(r.total)}`, detail: `${items.length} ${items.length === 1 ? 'thing' : 'things'} added up.`, anchorAmount: r.total, anchor, facts }
+      return { problems, told: { answer, tone: 'ok', notes, headline: `It comes to ${m(r.total)}`, detail: count, anchorAmount: r.total, anchor } }
     }
     return {
-      answer: { kind, items, r },
-      headline: r.enough ? (r.difference === 0 ? 'You have exactly enough' : 'You have enough') : `You are ${m(r.difference!)} short`,
-      detail: r.enough
-        ? `It comes to ${m(r.total)}. You get ${m(r.difference!)} back from ${m(r.have)}.`
-        : `It comes to ${m(r.total)}. You have ${m(r.have)}.`,
-      anchorAmount: r.total, anchor,
-      facts: [...facts, `you have ${m(r.have)}`, r.enough ? `you get ${m(r.difference!)} back` : `you are ${m(r.difference!)} short`],
+      problems,
+      told: {
+        answer, notes, tone: r.enough ? 'ok' : 'warn',
+        headline: r.enough ? (r.difference === 0 ? 'You have exactly enough' : 'You have enough') : `You are ${m(r.difference!)} short`,
+        detail: r.enough
+          ? r.difference === 0 ? `It comes to ${m(r.total)}, and you have ${m(r.have)}.` : `It comes to ${m(r.total)}. You get ${m(r.difference!)} back from ${m(r.have)}.`
+          : `It comes to ${m(r.total)}. You have ${m(r.have)}.`,
+        anchorAmount: r.total, anchor,
+      },
     }
   }
 
-  const now = parseClock(d.time.now), target = parseClock(d.time.target)
-  if (now === null || target === null) return null
-  const r = timeUntil(now, target)
-  const label = d.time.label || 'It'
+  if (kind === 'time') {
+    const now = d.time.now.trim() ? parseClock(d.time.now) : null
+    if (d.time.now.trim() && now === null) problems['time.now'] = 'Type a time like 2:05 pm'
+    if (now === null) return none('Add the time now.')
+    const target = d.time.target.trim() ? resolveClock(d.time.target, now) : null
+    if (d.time.target.trim() && target === null) problems['time.target'] = 'Type a time like 3:30 pm'
+    if (target === null) return none('Add the time it happens.')
+    const r = timeUntil(now, target)
+    const what = d.time.label.trim()
+    const answer: Answer = { kind, now, target, r }
+    const notes: Told['notes'] = []
+    if (!/[ap]\.?m/i.test(d.time.target) && parseClock(d.time.target)! !== target) {
+      notes.push({ text: `"${d.time.target.trim()}" was read as ${formatClock(target)}. Add am or pm if that is wrong.`, tone: 'ok' })
+    }
+    if (r.missedBy !== undefined) {
+      return {
+        problems,
+        told: {
+          answer, notes, tone: 'warn',
+          headline: `That was ${formatDuration(r.missedBy)} ago`,
+          detail: `${formatClock(target)} has already passed. It is ${formatClock(now)} now. The next ${formatClock(target)} is tomorrow.`,
+        },
+      }
+    }
+    return {
+      problems,
+      told: {
+        answer, notes, tone: 'ok',
+        headline: r.minutes === 0 ? 'It is now' : formatDuration(r.minutes),
+        detail: `${what ? `${what}: ` : ''}from ${formatClock(now)} now until ${formatClock(target)}${r.tomorrow ? ' tomorrow' : ''}.`,
+      },
+    }
+  }
+
+  // bill
+  const due = d.bill.due.trim() ? parseDate(d.bill.due, today) : null
+  if (d.bill.due.trim() && !due) problems['bill.due'] = 'Pick the date it is due'
+  const amt = amount(d.bill.amount, 'bill.amount', problems)
+  const usual = amount(d.bill.usual, 'bill.usual', problems)
+  if (amt === undefined) return none('Add the amount to pay.')
+  if (!due) return none('Add the date it is due.')
+  const days = daysBetween(today, due)
+  const anchor = bestAnchor(amt, anchors)
+  const notes: Told['notes'] = []
+  if (usual !== undefined) {
+    const diff = (amt - usual) / usual
+    notes.push(Math.abs(diff) < 0.05
+      ? { text: `That is about the same as your usual ${m(usual)}.`, tone: 'ok' }
+      : diff > 0
+        ? { text: `That is ${m(amt - usual)} more than your usual ${m(usual)}${diff >= 0.95 ? ', about double' : `, ${shareWords(diff)} more`}.`, tone: 'warn' }
+        : { text: `That is ${m(usual - amt)} less than your usual ${m(usual)}.`, tone: 'ok' })
+  }
+  const when = days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : days === 0 ? 'today' : ''
+  const weeks = days >= 14 ? ` That is about ${Math.round(days / 7)} weeks away.` : ''
   return {
-    answer: { kind: 'time', label, now, target, r },
-    headline: r.minutes === 0 ? 'It is now' : formatDuration(r.minutes),
-    detail: r.tomorrow
-      ? `${formatClock(target)} has already passed today. This is the wait until ${formatClock(target)} tomorrow.`
-      : `${label} is at ${formatClock(target)}. It is ${formatClock(now)} now.`,
-    facts: [`${formatDuration(r.minutes)} from now`, `at ${formatClock(target)}`, `now ${formatClock(now)}`],
+    problems,
+    told: {
+      answer: { kind: 'bill', amount: amt, due, days, ...(usual !== undefined ? { usual } : {}) },
+      notes, tone: days < 0 ? 'warn' : 'ok', anchorAmount: amt, anchor,
+      headline: days >= 0 ? `Pay ${m(amt)} ${when}` : `${m(amt)} was due ${days === -1 ? 'yesterday' : `${-days} days ago`}`,
+      detail: `${d.bill.label.trim() ? `${d.bill.label.trim()}. ` : ''}Due ${formatDate(due)}.${weeks}`,
+    },
   }
 }
 
-// ---------- yardsticks (anchors) ----------
+// ---------- yardsticks (anchors), kept per currency ----------
 
-const KEY = 'numberlens.anchors.v1'
+const KEY = 'numberlens.anchors.v2'
 
-export const DEFAULT_ANCHORS: Anchor[] = [
-  { id: 'coffee', label: 'a coffee', plural: 'coffees', amount: 400 },
-  { id: 'hour', label: 'an hour of your work', plural: 'hours of your work', amount: 1500 },
-  { id: 'shop', label: 'a week of groceries', plural: 'weeks of groceries', amount: 8000 },
+const tpl = (drink: string, drinks: string, a: number, b: number, c: number): Anchor[] => [
+  { id: 'drink', label: drink, plural: drinks, amount: a },
+  { id: 'hour', label: 'an hour of your work', plural: 'hours of your work', amount: b },
+  { id: 'shop', label: 'a week of groceries', plural: 'weeks of groceries', amount: c },
 ]
 
-export function loadAnchors(): Anchor[] {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) return JSON.parse(raw) as Anchor[]
-  } catch { /* private mode or bad data: fall through to defaults */ }
-  return DEFAULT_ANCHORS
+/** Starting examples only. The whole point is that people replace them with their own. */
+const DEFAULTS: Record<string, Anchor[]> = {
+  USD: tpl('a coffee', 'coffees', 400, 1500, 8000),
+  CAD: tpl('a coffee', 'coffees', 450, 1700, 9000),
+  AUD: tpl('a coffee', 'coffees', 500, 2400, 12000),
+  GBP: tpl('a coffee', 'coffees', 350, 1200, 6000),
+  EUR: tpl('a coffee', 'coffees', 300, 1300, 7000),
+  INR: tpl('a cup of chai', 'cups of chai', 2000, 15000, 200000),
+  JPY: tpl('a coffee', 'coffees', 40000, 110000, 800000),
 }
 
-export function saveAnchors(a: Anchor[]): void {
-  try { localStorage.setItem(KEY, JSON.stringify(a)) } catch { /* ignore */ }
+export function loadAnchors(currency: string): Anchor[] {
+  try {
+    const all = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Anchor[]>
+    if (Array.isArray(all[currency])) return all[currency]
+  } catch { /* private mode or bad data: fall through to defaults */ }
+  // An unfamiliar currency gets empty yardsticks rather than dollar amounts with a different sign.
+  return DEFAULTS[currency] ?? tpl('a coffee', 'coffees', 0, 0, 0)
+}
+
+export function saveAnchors(currency: string, anchors: Anchor[]): void {
+  try {
+    const all = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Anchor[]>
+    all[currency] = anchors
+    localStorage.setItem(KEY, JSON.stringify(all))
+  } catch { /* ignore */ }
 }

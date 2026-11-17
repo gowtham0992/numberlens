@@ -2,7 +2,7 @@ import {
   getGenerativeModel, InferenceMode, InferenceSource, Schema,
   type GenerativeModel, type Part,
 } from 'firebase/ai'
-import { getFirebase, remoteString } from './firebase'
+import { getFirebase, remoteString, whenRemoteReady } from './firebase'
 import { ROUTES, type RouteId } from './routes'
 
 export type Source = 'device' | 'cloud'
@@ -10,7 +10,6 @@ export type Source = 'device' | 'cloud'
 export interface ModelAnswer {
   text: string
   source: Source
-  route: RouteId
 }
 
 /** Is Chrome's built-in model API present at all? (Not in Safari, Firefox or mobile Chrome.) */
@@ -30,88 +29,157 @@ export async function deviceModelStatus(): Promise<DeviceStatus> {
   }
 }
 
-// ---- what we ask the model to return when it reads numbers ----
+// ---- what the model is asked to return ----
+//
+// One flat object. Every field has a distinct name and a description saying
+// which situation it belongs to, because an earlier version with a generic
+// "time" field had the cloud model filing "30% off" under it.
 
-const KINDS = ['discount', 'compare', 'total', 'time', 'none'] as const
+const KINDS = ['discount', 'compare', 'total', 'time', 'bill', 'none'] as const
+
+const FIELD = {
+  kind: 'Which ONE situation this is.',
+  currency: 'ISO currency code seen (USD, GBP, EUR, INR, JPY, CAD, AUD). Empty string if no currency is shown.',
+  label: 'Short name of the thing: the product, the bus, or who the bill is from.',
+  price: 'discount only: the ORIGINAL price before the discount, digits as written, e.g. "40.00".',
+  percentOff: 'discount only: the percent taken off, as a number. "30% off" is 30.',
+  items: 'compare: exactly two options. total: one entry per line bought.',
+  itemLabel: 'Name of this option or line. For compare, make the two names different.',
+  itemAmount: 'The price of this option or line, digits as written.',
+  itemQuantity: 'compare only: how much you get for that price. "500 g" is 500. "3 for $5" is 3. "$1.89 each" is 1.',
+  itemUnit: 'compare only: the unit of the quantity: g, kg, oz, lb, ml, l, fl oz, or item.',
+  printedTotal: 'total only: the FINAL total printed on a receipt, after tax (not the subtotal). Empty if none is printed.',
+  moneyInHand: 'total only: the money the person SAYS they have, e.g. "I have $25" is "25". Empty unless they say so; never copy a total here.',
+  targetTime: 'time only: the clock time something happens, as written, e.g. "5:45 pm" or "17:45".',
+  nowTime: 'time only: the current clock time, ONLY if the text states it ("it is 4:10 pm now"). Otherwise empty.',
+  amountDue: 'bill only: the amount to pay, digits as written.',
+  dueDate: 'bill only: the date payment is due, as YYYY-MM-DD if the year is shown, otherwise as written.',
+}
+
+// Every field is REQUIRED on both paths. With optional fields the cloud model
+// simply skipped ones it should have filled (currency, percentOff, nowTime);
+// forcing each one makes it decide, and "" or 0 means "not there".
 
 /** JSON Schema for the on-device model (Prompt API `responseConstraint`). */
 const READ_JSON_SCHEMA = {
   type: 'object',
-  required: ['kind'],
+  required: ['kind', 'currency', 'label', 'price', 'percentOff', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
   additionalProperties: false,
   properties: {
-    kind: { type: 'string', enum: KINDS },
-    label: { type: 'string' },
-    currency: { type: 'string' },
-    price: { type: 'string' },
-    percentOff: { type: 'number' },
+    kind: { type: 'string', enum: KINDS, description: FIELD.kind },
+    currency: { type: 'string', description: FIELD.currency },
+    label: { type: 'string', description: FIELD.label },
+    price: { type: 'string', description: FIELD.price },
+    percentOff: { type: 'number', description: FIELD.percentOff },
     items: {
       type: 'array',
+      description: FIELD.items,
       items: {
         type: 'object',
         required: ['label', 'amount'],
         additionalProperties: false,
         properties: {
-          label: { type: 'string' },
-          amount: { type: 'string' },
-          quantity: { type: 'number' },
-          unit: { type: 'string' },
+          label: { type: 'string', description: FIELD.itemLabel },
+          amount: { type: 'string', description: FIELD.itemAmount },
+          quantity: { type: 'number', description: FIELD.itemQuantity },
+          unit: { type: 'string', description: FIELD.itemUnit },
         },
       },
     },
-    time: { type: 'string' },
+    printedTotal: { type: 'string', description: FIELD.printedTotal },
+    moneyInHand: { type: 'string', description: FIELD.moneyInHand },
+    targetTime: { type: 'string', description: FIELD.targetTime },
+    nowTime: { type: 'string', description: FIELD.nowTime },
+    amountDue: { type: 'string', description: FIELD.amountDue },
+    dueDate: { type: 'string', description: FIELD.dueDate },
   },
 }
 
-/** The same shape for the cloud model. */
+/** The same shape, with the same descriptions, for the cloud model. */
 const READ_CLOUD_SCHEMA = Schema.object({
   properties: {
-    kind: Schema.enumString({ enum: [...KINDS] }),
-    label: Schema.string(),
-    currency: Schema.string(),
-    price: Schema.string(),
-    percentOff: Schema.number(),
+    kind: Schema.enumString({ enum: [...KINDS], description: FIELD.kind }),
+    currency: Schema.string({ description: FIELD.currency }),
+    label: Schema.string({ description: FIELD.label }),
+    price: Schema.string({ description: FIELD.price }),
+    percentOff: Schema.number({ description: FIELD.percentOff }),
     items: Schema.array({
+      description: FIELD.items,
       items: Schema.object({
         properties: {
-          label: Schema.string(),
-          amount: Schema.string(),
-          quantity: Schema.number(),
-          unit: Schema.string(),
+          label: Schema.string({ description: FIELD.itemLabel }),
+          amount: Schema.string({ description: FIELD.itemAmount }),
+          quantity: Schema.number({ description: FIELD.itemQuantity }),
+          unit: Schema.string({ description: FIELD.itemUnit }),
         },
         optionalProperties: ['quantity', 'unit'],
       }),
     }),
-    time: Schema.string(),
+    printedTotal: Schema.string({ description: FIELD.printedTotal }),
+    moneyInHand: Schema.string({ description: FIELD.moneyInHand }),
+    targetTime: Schema.string({ description: FIELD.targetTime }),
+    nowTime: Schema.string({ description: FIELD.nowTime }),
+    amountDue: Schema.string({ description: FIELD.amountDue }),
+    dueDate: Schema.string({ description: FIELD.dueDate }),
   },
-  optionalProperties: ['label', 'currency', 'price', 'percentOff', 'items', 'time'],
+  propertyOrdering: ['kind', 'currency', 'label', 'price', 'percentOff', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
 })
 
-export const READ_INSTRUCTION = `You copy numbers out of what you are shown. You never calculate.
-Decide which ONE situation it is and return JSON:
-- "discount": one price with a percent off. Give label, currency (ISO code like USD, GBP, EUR, INR), price exactly as written, percentOff.
-- "compare": two offers of a similar product. Give currency and items: exactly two, each with label (a short name like "Small bag", not the weight), amount (price as written), quantity and unit (g, kg, ml, l, or "item").
-- "total": a receipt, bill or list of prices. Give currency and items: each line's label and amount as written. Do NOT include subtotal, tax-inclusive total or change lines.
-- "time": a departure or appointment time. Give label and time as written (like 14:05 or 2:05 pm).
-- "none": no numbers a person would need help with.
-Copy every figure exactly as printed. If a figure is unreadable, leave that item out. Never invent or work out a number.`
 
-const cache = new Map<RouteId, GenerativeModel>()
+const BLANK = { kind: 'none', currency: '', label: '', price: '', percentOff: 0, items: [], printedTotal: '', moneyInHand: '', targetTime: '', nowTime: '', amountDue: '', dueDate: '' }
+const example = (said: string, o: object) => `"${said}" -> ${JSON.stringify({ ...BLANK, ...o })}`
+// Only the first example is also an evaluation case (it is the app's own
+// placeholder text and has to work). The rest are deliberately different
+// from every case in src/eval/cases.ts, so the evaluation is held out.
+const EXAMPLES = [
+  example('Jacket was $40, now 30% off', { kind: 'discount', label: 'Jacket', currency: 'USD', price: '40', percentOff: 30 }),
+  example('Headphones €60, 20% off today', { kind: 'discount', label: 'Headphones', currency: 'EUR', price: '60', percentOff: 20 }),
+  example('400 g oats for £1.60 or 1 kg for £3.10', { kind: 'compare', currency: 'GBP', items: [{ label: '400 g oats', amount: '1.60', quantity: 400, unit: 'g' }, { label: '1 kg oats', amount: '3.10', quantity: 1, unit: 'kg' }] }),
+  example('Soap 4 for $6 or $1.75 each', { kind: 'compare', currency: 'USD', items: [{ label: '4 pack', amount: '6', quantity: 4, unit: 'item' }, { label: 'Single', amount: '1.75', quantity: 1, unit: 'item' }] }),
+  example('Tea $2.80, muffin $3.40. I have $10.', { kind: 'total', currency: 'USD', items: [{ label: 'Tea', amount: '2.80' }, { label: 'Muffin', amount: '3.40' }], moneyInHand: '10' }),
+  example('The film starts at 7:20 pm, it is 6:05 pm now', { kind: 'time', label: 'Film', targetTime: '7:20 pm', nowTime: '6:05 pm' }),
+  example('Coach leaves 08:10', { kind: 'time', label: 'Coach', targetTime: '08:10' }),
+  example('Gas bill: amount due $61.30 by 5 December 2026', { kind: 'bill', label: 'Gas bill', currency: 'USD', amountDue: '61.30', dueDate: '2026-12-05' }),
+].join('\n')
 
-function modelFor(route: RouteId): GenerativeModel {
-  const hit = cache.get(route)
-  if (hit) return hit
+export const READ_INSTRUCTION = `You copy numbers out of what you are shown. You never calculate and never invent a number.
+Pick the ONE situation it is and fill only that situation's fields:
+
+discount - a price with a percent off. Fields: label, currency, price (the price BEFORE the discount), percentOff.
+compare - two offers of a similar product, to see which is cheaper. Fields: currency, items (exactly two: label, amount, quantity, unit).
+total - a receipt, bill of items or list of prices to add up. Fields: currency, items (label, amount for each line bought), printedTotal, moneyInHand.
+time - when something leaves, starts or happens. Fields: label, targetTime, nowTime.
+bill - a bill, invoice or letter asking for one payment by a date. Fields: label, currency, amountDue, dueDate.
+none - nothing a person would need help with.
+
+Rules: copy every figure exactly as written. Fill EVERY field: use "" (or 0 for percentOff, [] for items) for a field that does not apply or cannot be read. Always give the currency when a currency sign or code is shown ($ alone is USD). For total, list the things bought, and list any tax or tip line as an item too; do NOT list subtotal, total, cash, card or change lines as items. printedTotal is the FINAL amount to pay, after tax, never the subtotal. \"3 for $5\" or \"2 for £3\" is a multi-buy price: that is compare (quantity 3, unit item), never discount; discount needs a percent sign.
+
+Examples:
+${EXAMPLES}`
+
+// ---- model instances ----
+
+
+const cache = new Map<string, GenerativeModel>()
+
+function build(mode: InferenceMode, image: boolean): GenerativeModel {
   const fb = getFirebase()
   if (!fb) throw new Error('Firebase is not configured')
+  // The cloud model name is read fresh each time and is part of the cache
+  // key, so a Remote Config change takes effect on the next read.
+  const cloudModel = remoteString('cloud_model')
+  const key = `${mode}|${image}|${cloudModel}`
+  const hit = cache.get(key)
+  if (hit) return hit
   const model = getGenerativeModel(fb.ai, {
-    mode: ROUTES[route].mode,
+    mode,
     inCloudParams: {
-      model: remoteString('cloud_model'),
+      model: cloudModel,
       generationConfig: { responseMimeType: 'application/json', responseSchema: READ_CLOUD_SCHEMA, temperature: 0 },
     },
     onDeviceParams: {
       createOptions: {
-        expectedInputs: route === 'readPhoto'
+        expectedInputs: image
           ? [{ type: 'text', languages: ['en'] }, { type: 'image' }]
           : [{ type: 'text', languages: ['en'] }],
         expectedOutputs: [{ type: 'text', languages: ['en'] }],
@@ -119,35 +187,76 @@ function modelFor(route: RouteId): GenerativeModel {
       promptOptions: { responseConstraint: READ_JSON_SCHEMA },
     },
   })
-  cache.set(route, model)
+  cache.set(key, model)
   return model
 }
 
-/** Start the one-time on-device model download. Must be called from a click. */
+/**
+ * Start the one-time on-device model download. Must be called from a click.
+ * Warms both the photo session and the text session so neither stalls later.
+ */
 export async function downloadDeviceModel(onProgress: (fraction: number) => void): Promise<void> {
-  await modelFor('readPhoto').initializeDeviceModel(onProgress)
+  await build(InferenceMode.ONLY_ON_DEVICE, true).initializeDeviceModel(onProgress)
+  await build(InferenceMode.ONLY_ON_DEVICE, false).initializeDeviceModel()
 }
 
+/** Thrown when a route promised on-device only and the device cannot do it. Nothing was sent anywhere. */
 export class DeviceModelMissing extends Error {
   constructor() {
     super('This device has no built-in model')
   }
 }
 
-export async function run(route: RouteId, parts: Array<string | Part>): Promise<ModelAnswer> {
-  const mode = ROUTES[route].mode
+async function generate(mode: InferenceMode, image: boolean, parts: Array<string | Part>): Promise<ModelAnswer> {
   // Guard for firebase-js-sdk#10635: ONLY_ON_DEVICE can silently go to the
   // cloud when the browser has no LanguageModel. For a privacy route that
   // would be a broken promise, so we refuse before the SDK is even called.
   if (mode === InferenceMode.ONLY_ON_DEVICE && !deviceModelPresent()) throw new DeviceModelMissing()
+  await whenRemoteReady()
 
-  const result = await modelFor(route).generateContent(parts)
+  const result = await build(mode, image).generateContent(parts)
   const source: Source = result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'device' : 'cloud'
 
   // Belt and braces for the same bug: never show an answer that broke the route's promise.
   if (mode === InferenceMode.ONLY_ON_DEVICE && source !== 'device') throw new DeviceModelMissing()
 
-  return { text: result.response.text(), source, route }
+  return { text: result.response.text(), source }
+}
+
+export function run(route: RouteId, parts: Array<string | Part>): Promise<ModelAnswer> {
+  return generate(ROUTES[route].mode, ROUTES[route].image, parts)
+}
+
+/** For the evaluation page only: force a path regardless of the routing table. */
+export function runForced(where: Source, parts: Array<string | Part>, image: boolean): Promise<ModelAnswer> {
+  return generate(where === 'device' ? InferenceMode.ONLY_ON_DEVICE : InferenceMode.ONLY_IN_CLOUD, image, parts)
+}
+
+// ---- photos ----
+
+/**
+ * Shrink and re-encode a photo before it goes to any model.
+ *
+ * A phone photo is 5-15 MB and may be HEIC or WebP; the on-device adapter
+ * only accepts JPEG and PNG, and nobody should upload 15 MB to read a price
+ * tag. Everything becomes a JPEG no larger than 1600 px on its long side,
+ * which keeps small print legible.
+ */
+export async function preparePhoto(file: Blob, maxSide = 1600): Promise<Blob> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+  const w = Math.max(1, Math.round(bitmap.width * scale))
+  const h = Math.max(1, Math.round(bitmap.height * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, w, h)
+  ctx.drawImage(bitmap, 0, 0, w, h)
+  bitmap.close()
+  return await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not prepare the photo'))), 'image/jpeg', 0.9))
 }
 
 export async function fileToPart(file: Blob): Promise<Part> {

@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bestAnchor, compare, discount, formatDuration, friendlyCount, parseClock,
-  parseMoney, shareWords, timeUntil, total, type Anchor,
+  bestAnchor, cashPlan, compare, daysBetween, discount, formatDuration, friendlyCount, normaliseUnit,
+  parseClock, parseDate, parseMoney, resolveClock, shareWords, timeUntil, total, type Anchor,
 } from './engine'
+import { toReading } from './interpret'
+import { emptyDraft, tell } from '../lib/draft'
+
+const TODAY = { y: 2026, m: 11, d: 16 }
 
 describe('parseMoney', () => {
   it.each([
     ['£12.50', 1250], ['12,50 €', 1250], ['$1,299', 129900], ['1.299,00', 129900],
-    ['40', 4000], ['0.5', 50], ['$3', 300], ['1,234.5', 123450],
+    ['40', 4000], ['0.5', 50], ['$3', 300], ['1,234.5', 123450], ['2-pack $5.00', 500], ['USD 7.25', 725],
   ])('%s -> %d', (input, cents) => expect(parseMoney(input)).toBe(cents))
   it('rejects text with no digits', () => expect(parseMoney('free')).toBeNull())
+  it('refuses two bare numbers instead of guessing', () => expect(parseMoney('3 for 5')).toBeNull())
+  it('keeps the minus sign so callers can reject it', () => expect(parseMoney('-$5.00')).toBe(-500))
   it('avoids float drift', () => expect(parseMoney(19.99)).toBe(1999))
 })
 
@@ -29,30 +35,37 @@ describe('discount', () => {
 })
 
 describe('compare', () => {
-  it('finds the cheaper pack across units', () => {
+  it('prices both options for the bigger pack’s amount', () => {
     const r = compare(
       { label: 'Small', price: 250, quantity: 500, unit: 'g' },
       { label: 'Big', price: 420, quantity: 1, unit: 'kg' },
     )
-    expect(r.comparable).toBe(true)
-    expect(r.cheaper).toBe('b')
-    expect(r.perShared[0]).toBeCloseTo(50)
-    expect(r.perShared[1]).toBeCloseTo(42)
-    expect(r.sharedLabel).toBe('100 g')
+    expect(r).toMatchObject({ comparable: true, cheaper: 'b', costForSame: [500, 420], sameLabel: '1 kg', saving: 80 })
+  })
+  it('handles multi-buy deals: 3 for 5.00 against 1.89 each', () => {
+    const r = compare(
+      { label: '3 pack', price: 500, quantity: 3, unit: 'item' },
+      { label: 'Single', price: 189, quantity: 1, unit: 'each' },
+    )
+    expect(r).toMatchObject({ cheaper: 'a', costForSame: [500, 567], sameLabel: '3 items', saving: 67 })
   })
   it('refuses to compare grams with litres', () => {
-    const r = compare(
-      { label: 'A', price: 100, quantity: 1, unit: 'kg' },
-      { label: 'B', price: 100, quantity: 1, unit: 'l' },
-    )
-    expect(r.comparable).toBe(false)
+    const r = compare({ label: 'A', price: 100, quantity: 1, unit: 'kg' }, { label: 'B', price: 100, quantity: 1, unit: 'l' })
+    expect(r).toMatchObject({ comparable: false, reason: 'units' })
+  })
+  it('refuses negative or zero prices instead of calling them the same', () => {
+    const r = compare({ label: 'A', price: -250, quantity: 500, unit: 'g' }, { label: 'B', price: 350, quantity: 1, unit: 'kg' })
+    expect(r).toMatchObject({ comparable: false, reason: 'numbers' })
   })
   it('calls near-identical prices the same', () => {
-    const r = compare(
-      { label: 'A', price: 1000, quantity: 10, unit: 'items' },
-      { label: 'B', price: 1005, quantity: 10, unit: 'items' },
-    )
+    const r = compare({ label: 'A', price: 1000, quantity: 10, unit: 'items' }, { label: 'B', price: 1005, quantity: 10, unit: 'items' })
     expect(r.cheaper).toBe('same')
+  })
+  it('understands unit spellings', () => {
+    expect(normaliseUnit('fl. oz.').base).toBe('ml')
+    expect(normaliseUnit('Litres').base).toBe('ml')
+    expect(normaliseUnit('lbs').base).toBe('g')
+    expect(normaliseUnit('each').base).toBe('item')
   })
 })
 
@@ -61,22 +74,72 @@ describe('total', () => {
   it('adds up', () => expect(total(items).total).toBe(838))
   it('says how much change', () => expect(total(items, 1000)).toMatchObject({ enough: true, difference: 162 }))
   it('says how much short', () => expect(total(items, 500)).toMatchObject({ enough: false, difference: 338 }))
+  it('adds tax at the till', () => expect(total(items, undefined, 8)).toMatchObject({ subtotal: 838, tax: 67, total: 905 }))
+})
+
+describe('cashPlan', () => {
+  const values = (ps: { value: number }[]) => ps.map((p) => p.value)
+  it('pays 8.38 with one ten and lists the change', () => {
+    const plan = cashPlan(838, 'USD')!
+    expect(values(plan.give)).toEqual([1000])
+    expect(plan.backTotal).toBe(162)
+    expect(values(plan.back)).toEqual([100, 25, 25, 10, 1, 1])
+  })
+  it('uses the fewest notes for a bigger total', () => {
+    expect(values(cashPlan(2669, 'USD')!.give)).toEqual([2000, 1000])
+  })
+  it('gives exact notes when the total is a round amount', () => {
+    const plan = cashPlan(2000, 'GBP')!
+    expect(values(plan.give)).toEqual([2000])
+    expect(plan.back).toEqual([])
+  })
+  it('rounds change to the smallest coin in use', () => {
+    expect(cashPlan(838, 'CAD')!.backTotal).toBe(160)
+  })
+  it('has nothing to say for a currency it has no table for', () => expect(cashPlan(838, 'CHF')).toBeNull())
 })
 
 describe('time', () => {
   it.each([['14:05', 845], ['2:05 pm', 845], ['9am', 540], ['12am', 0], ['12:30 pm', 750], ['23.59', 1439]])(
     '%s -> %d', (s, m) => expect(parseClock(s)).toBe(m))
-  it.each(['25:00', '13pm', '9:75', 'noonish'])('rejects %s', (s) => expect(parseClock(s)).toBeNull())
+  it.each(['25:00', '13pm', '9:75', 'noonish', '14:05 pm'])('rejects %s', (s) => expect(parseClock(s)).toBeNull())
   it('counts minutes until', () => {
     expect(timeUntil(845, 930)).toMatchObject({ minutes: 85, hours: 1, restMinutes: 25, tomorrow: false })
   })
-  it('wraps past midnight', () => {
-    expect(timeUntil(1380, 30)).toMatchObject({ minutes: 90, tomorrow: true })
+  it('wraps past midnight', () => expect(timeUntil(1380, 30)).toMatchObject({ minutes: 90, tomorrow: true }))
+  it('flags a time that went by a few minutes ago as missed', () => {
+    expect(timeUntil(935, 930)).toMatchObject({ tomorrow: true, missedBy: 5 })
+  })
+  it('does not call a time many hours ago "just missed"', () => {
+    expect(timeUntil(1200, 480).missedBy).toBeUndefined()
+  })
+  it('reads a bare "3:30" in the afternoon as 3:30 pm', () => expect(resolveClock('3:30', 845)).toBe(930))
+  it('reads a bare "3:30" just after 3:30 pm as the one just missed', () => expect(resolveClock('3:30', 935)).toBe(930))
+  it('reads a bare "9:15" at 9 in the evening as tonight', () => expect(resolveClock('9:15', 1260)).toBe(1275))
+  it('reads a bare "9:15" at 11 at night as tomorrow morning', () => expect(resolveClock('9:15', 1380)).toBe(555))
+  it('leaves marked and 24-hour times alone', () => {
+    expect(resolveClock('3:30 am', 845)).toBe(210)
+    expect(resolveClock('15:30', 845)).toBe(930)
+    expect(resolveClock('09:15', 1260)).toBe(555)
   })
   it('formats durations in words', () => {
     expect(formatDuration(85)).toBe('1 hour 25 minutes')
     expect(formatDuration(60)).toBe('1 hour')
     expect(formatDuration(1)).toBe('1 minute')
+  })
+})
+
+describe('dates', () => {
+  it.each([
+    ['2026-11-28', { y: 2026, m: 11, d: 28 }], ['28 Nov 2026', { y: 2026, m: 11, d: 28 }],
+    ['November 28, 2026', { y: 2026, m: 11, d: 28 }], ['28th November', { y: 2026, m: 11, d: 28 }],
+    ['5 Jan', { y: 2027, m: 1, d: 5 }], ['28/11/2026', { y: 2026, m: 11, d: 28 }], ['11/28/2026', { y: 2026, m: 11, d: 28 }],
+  ])('%s', (s, ymd) => expect(parseDate(s, TODAY)).toEqual(ymd))
+  it('refuses a numeric date that could be read two ways', () => expect(parseDate('03/04/2026', TODAY)).toBeNull())
+  it('refuses a date that does not exist', () => expect(parseDate('2026-02-30', TODAY)).toBeNull())
+  it('counts whole days', () => {
+    expect(daysBetween(TODAY, { y: 2026, m: 11, d: 28 })).toBe(12)
+    expect(daysBetween(TODAY, { y: 2026, m: 11, d: 13 })).toBe(-3)
   })
 })
 
@@ -97,12 +160,105 @@ describe('anchors', () => {
     expect(bestAnchor(3000, anchors)?.phrase).toBe('2 hours of your work')
     expect(bestAnchor(1200, anchors)?.phrase).toBe('3 coffees')
   })
-  it('returns null with nothing to compare against', () => {
-    expect(bestAnchor(1000, [])).toBeNull()
-  })
+  it('returns null with nothing to compare against', () => expect(bestAnchor(1000, [])).toBeNull())
   it('names shares in words', () => {
     expect(shareWords(0.25)).toBe('a quarter')
     expect(shareWords(0.3)).toBe('about a third')
     expect(shareWords(0.5)).toBe('half')
+  })
+})
+
+describe('toReading: the model is an unreliable reader', () => {
+  const read = (o: object) => toReading(JSON.stringify(o), TODAY)
+
+  it('reads a discount', () => {
+    expect(read({ kind: 'discount', currency: 'USD', label: 'Jacket', price: '40', percentOff: 30 }))
+      .toMatchObject({ kind: 'discount', currency: 'USD', price: '40', percentOff: '30', unsure: [] })
+  })
+  it('marks a missing percent as unsure instead of dropping the whole read', () => {
+    expect(read({ kind: 'discount', price: '40', targetTime: '30% off' }))
+      .toMatchObject({ kind: 'discount', price: '40', percentOff: '', unsure: ['discount.percentOff'] })
+  })
+  it('never invents a quantity or unit for a comparison', () => {
+    const r = read({ kind: 'compare', items: [{ label: 'Small bag', amount: '2.50' }, { label: 'Big bag', amount: '4.20', quantity: 1, unit: 'kg' }] })
+    expect(r).toMatchObject({ kind: 'compare', a: { quantity: '', unit: '' } })
+    expect(r?.unsure).toEqual(['compare.a.quantity', 'compare.a.unit'])
+  })
+  it('tells two options with the same name apart', () => {
+    const r = read({ kind: 'compare', items: [
+      { label: 'pasta', amount: '2.00', quantity: 500, unit: 'g' }, { label: 'pasta', amount: '3.50', quantity: 1, unit: 'kg' }] })
+    expect(r).toMatchObject({ a: { label: '500 g pasta' }, b: { label: '1 kg pasta' } })
+  })
+  it('keeps the money in hand and does not default the currency', () => {
+    const r = read({ kind: 'total', items: [{ label: 'Coffee', amount: '3.50' }, { label: 'Sandwich', amount: '6.25' }], moneyInHand: '25' })
+    expect(r).toMatchObject({ kind: 'total', have: '25' })
+    expect(r?.currency).toBeUndefined()
+  })
+  it('drops total, card and change lines but keeps tax', () => {
+    const r = read({ kind: 'total', printedTotal: '$11.07', items: [
+      { label: 'Milk', amount: '3.49' }, { label: 'Bread', amount: '6.76' }, { label: 'Sales tax', amount: '0.82' },
+      { label: 'Subtotal', amount: '10.25' }, { label: 'Grand Total', amount: '11.07' }, { label: 'Total Due', amount: '11.07' },
+      { label: 'VISA ****1234', amount: '11.07' }, { label: 'Amount Tendered', amount: '20.00' }, { label: 'Change', amount: '8.93' }] })
+    expect(r).toMatchObject({ kind: 'total', printedTotal: '11.07', unsure: [] })
+    expect(r?.kind === 'total' && r.items.map((i) => i.label)).toEqual(['Milk', 'Bread', 'Sales tax'])
+  })
+  it('flags lines that do not add up to the printed total', () => {
+    const r = read({ kind: 'total', printedTotal: '26.69', items: [{ label: 'Milk', amount: '3.49' }, { label: 'Eggs', amount: '5.10' }] })
+    expect(r?.unsure).toEqual(['total.items'])
+  })
+  it('keeps a stated current time', () => {
+    expect(read({ kind: 'time', label: 'Train', targetTime: '5:45 pm', nowTime: '4:10 pm' }))
+      .toMatchObject({ kind: 'time', target: '5:45 pm', now: '4:10 pm' })
+  })
+  it('reads a bill and normalises the due date', () => {
+    expect(read({ kind: 'bill', label: 'Electric', currency: '$', amountDue: '$84.20', dueDate: '28 November 2026' }))
+      .toMatchObject({ kind: 'bill', currency: 'USD', amount: '84.20', due: '2026-11-28', unsure: [] })
+  })
+  it('refuses an ambiguous or implausible due date rather than guessing', () => {
+    expect(read({ kind: 'bill', amountDue: '50', dueDate: '03/04/2026' })).toMatchObject({ due: '', unsure: ['bill.due'] })
+    expect(read({ kind: 'bill', amountDue: '50', dueDate: '2031-01-01' })).toMatchObject({ due: '', unsure: ['bill.due'] })
+  })
+  it('rejects negative amounts, nonsense and "none"', () => {
+    expect(read({ kind: 'discount', price: '-40', percentOff: 250 })).toBeNull()
+    expect(read({ kind: 'none' })).toBeNull()
+    expect(toReading('not json', TODAY)).toBeNull()
+  })
+})
+
+describe('tell: the answer in words', () => {
+  const anchors: Anchor[] = []
+  it('rejects a negative price with a message on that field', () => {
+    const d = emptyDraft()
+    d.compare = { a: { label: 'A', price: '-2.50', quantity: '500', unit: 'g' }, b: { label: 'B', price: '3.50', quantity: '1', unit: 'kg' } }
+    const out = tell('compare', d, anchors, TODAY)
+    expect(out.told).toBeNull()
+    expect(out.problems['compare.a.price']).toBeTruthy()
+  })
+  it('says what is still needed when a box is empty', () => {
+    expect(tell('discount', emptyDraft(), anchors, TODAY).need).toBe('Add the price on the tag.')
+  })
+  it('warns about a bus that left five minutes ago instead of saying 23 hours', () => {
+    const d = emptyDraft()
+    d.time = { label: 'The bus', now: '3:35 pm', target: '3:30 pm' }
+    const told = tell('time', d, anchors, TODAY).told!
+    expect(told.headline).toBe('That was 5 minutes ago')
+    expect(told.tone).toBe('warn')
+  })
+  it('counts the days to a bill and compares it to usual', () => {
+    const d = emptyDraft()
+    d.bill = { label: 'Electricity', amount: '84.20', due: '2026-11-28', usual: '67' }
+    const told = tell('bill', d, anchors, TODAY).told!
+    expect(told.headline).toBe('Pay $84.20 in 12 days')
+    expect(told.notes[0].text).toContain('$17.20 more than your usual $67')
+  })
+  it('says when a bill is late', () => {
+    const d = emptyDraft()
+    d.bill = { label: '', amount: '50', due: '2026-11-13', usual: '' }
+    expect(tell('bill', d, anchors, TODAY).told).toMatchObject({ headline: '$50 was due 3 days ago', tone: 'warn' })
+  })
+  it('checks the lines against the receipt’s printed total', () => {
+    const d = emptyDraft()
+    d.total = { items: [{ label: 'Milk', amount: '3.49' }, { label: 'Eggs', amount: '5.10' }], have: '', taxPercent: '', printedTotal: '26.69' }
+    expect(tell('total', d, anchors, TODAY).told!.notes[0]).toMatchObject({ tone: 'warn' })
   })
 })
