@@ -25,3 +25,10 @@ dist-ssr
 
 # Firebase
 .firebase/
+
+# Android
+android/app/google-services.json
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/src/main/assets/

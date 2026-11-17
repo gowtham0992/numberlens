@@ -2,6 +2,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import { getAI, GoogleAIBackend, type AI } from 'firebase/ai'
 import { fetchAndActivate, getRemoteConfig, getValue, type RemoteConfig } from 'firebase/remote-config'
+import { isNative } from './native'
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -13,7 +14,7 @@ const config = {
 }
 
 /** False until .env.local is filled in. The app still works by hand without it. */
-export const firebaseConfigured = Boolean(config.apiKey && config.projectId && config.appId)
+export const firebaseConfigured = isNative() || Boolean(config.apiKey && config.projectId && config.appId)
 
 /** Remote Config keys and their in-app defaults. Change them in the console, no redeploy. */
 export const REMOTE_DEFAULTS = {
@@ -33,7 +34,8 @@ let remoteReady: Promise<void> = Promise.resolve()
  * token and Remote Config has its values before the first read is asked for.
  */
 export function getFirebase(): { app: FirebaseApp; ai: AI } | null {
-  if (!firebaseConfigured) return null
+  // Inside the Android app, Firebase (and App Check with Play Integrity) is started in Kotlin, not here.
+  if (!firebaseConfigured || isNative()) return null
   if (!app) {
     app = initializeApp(config)
 

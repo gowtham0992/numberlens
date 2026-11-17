@@ -20,6 +20,23 @@ The questions it answers:
 - "3 for $5" or "$1.89 each": which is cheaper?
 - "Departs 3:30 pm": how long is that from now, or did I just miss it?
 
+## Two platforms, one set of sums
+
+| | Web (Chrome) | Android |
+|---|---|---|
+| On-device model | Gemini Nano through Chrome's built-in AI | Gemini Nano through AICore |
+| SDK | Firebase AI Logic for web (`firebase/ai`) | Firebase AI Logic for Android (`firebase-ai` + `firebase-ai-ondevice`) |
+| Where on-device runs | Desktop Chrome | Recent phones (Pixel 10 and 11, Galaxy S25 and S26, and others) |
+| App Check | reCAPTCHA Enterprise | Play Integrity |
+
+The Android app ([`android/`](android/)) shows the same interface as the web app, loaded from the app's own files, and runs every read in Kotlin through the Firebase AI Logic Android SDK ([`MainActivity.kt`](android/app/src/main/java/com/numberlens/app/MainActivity.kt)). The routing table, the prompt, the checks on what the model returns and all the arithmetic are the one shared TypeScript codebase, so the phone and the browser cannot give different answers to the same numbers. Kotlin is told which inference mode to use for each read and reports back which path served it.
+
+That is a deliberate trade: the pictures and the tested arithmetic are shared rather than rewritten, and the parts that are native are the ones that have to be (inference, the on-device model's download and status, the camera permission, App Check, and "share a photo to NumberLens" from the gallery).
+
+Android matters for more than the platform count. A phone is where receipts and price tags are, and on Android the on-device model can read a photo there. On the web, on-device reading is limited to a desktop.
+
+**Tested so far on Android:** the app builds, runs on a Pixel 10 Pro emulator, and read a typed sentence end to end. The emulator has no on-device model, so the SDK logged "on-device model is not available" and fell back to the cloud, as `PREFER_ON_DEVICE` should. **Not yet tested:** an on-device read on a real phone, photos, the camera, and the model download.
+
 ## How it differs from asking a chatbot or a search engine
 
 - **The answer can be counted.** Not "$28", but ten tiles with three taken off.
@@ -160,6 +177,20 @@ npm run dev
 ```
 
 For local development, register an App Check debug token and put it in `.env.development.local` (see `.env.example`). That file is only loaded by the dev server, so the token cannot end up in a production build.
+
+### Android
+
+Requirements: Android Studio (or its JDK and the Android SDK), and an Android app registered in the same Firebase project with its `google-services.json` placed in `android/app/`.
+
+```bash
+npm run android:web
+```
+
+```bash
+cd android && ./gradlew :app:assembleDebug
+```
+
+The first command builds the shared interface into the app's assets; the second builds the app. In a debug build App Check uses the debug provider: the token it prints in Logcat has to be registered under App Check in the Firebase console.
 
 On-device reading needs desktop Chrome with the built-in Gemini Nano model available. Without it, text falls back to the cloud and photos ask for consent first. Open `http://localhost:5173/?eval` to run the evaluation.
 

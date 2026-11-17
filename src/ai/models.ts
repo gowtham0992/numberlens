@@ -3,6 +3,7 @@ import {
   type GenerativeModel, type Part,
 } from 'firebase/ai'
 import { getFirebase, remoteString, whenRemoteReady } from './firebase'
+import { isNative, nativeDownload, nativeGenerate, nativeStatus } from './native'
 import { ROUTES, type RouteId } from './routes'
 
 export type Source = 'device' | 'cloud'
@@ -14,12 +15,14 @@ export interface ModelAnswer {
 
 /** Is Chrome's built-in model API present at all? (Not in Safari, Firefox or mobile Chrome.) */
 export function deviceModelPresent(): boolean {
-  return typeof self !== 'undefined' && 'LanguageModel' in self
+  // In the Android app the phone's own model is asked for through the native SDK, so the question is settled there.
+  return isNative() || (typeof self !== 'undefined' && 'LanguageModel' in self)
 }
 
 export type DeviceStatus = 'unavailable' | 'downloadable' | 'downloading' | 'available'
 
 export async function deviceModelStatus(): Promise<DeviceStatus> {
+  if (isNative()) return nativeStatus().catch(() => 'unavailable' as const)
   if (!deviceModelPresent()) return 'unavailable'
   try {
     const lm = (self as unknown as { LanguageModel: { availability(o?: object): Promise<DeviceStatus> } }).LanguageModel
@@ -204,6 +207,7 @@ function build(mode: InferenceMode, image: boolean): GenerativeModel {
  * Warms both the photo session and the text session so neither stalls later.
  */
 export async function downloadDeviceModel(onProgress: (fraction: number) => void): Promise<void> {
+  if (isNative()) return nativeDownload(onProgress)
   await build(InferenceMode.ONLY_ON_DEVICE, true).initializeDeviceModel(onProgress)
   await build(InferenceMode.ONLY_ON_DEVICE, false).initializeDeviceModel()
 }
@@ -216,6 +220,7 @@ export class DeviceModelMissing extends Error {
 }
 
 async function generate(mode: InferenceMode, image: boolean, parts: Array<string | Part>): Promise<ModelAnswer> {
+  if (isNative()) return generateNative(mode, parts)
   // Guard for firebase-js-sdk#10635: ONLY_ON_DEVICE can silently go to the
   // cloud when the browser has no LanguageModel. For a privacy route that
   // would be a broken promise, so we refuse before the SDK is even called.
@@ -230,6 +235,26 @@ async function generate(mode: InferenceMode, image: boolean, parts: Array<string
   if (mode === InferenceMode.ONLY_ON_DEVICE && source !== 'device') throw new DeviceModelMissing()
 
   return { text: result.response.text(), source }
+}
+
+/** The same read, run by the Android app's Firebase AI Logic SDK instead of the web one. */
+async function generateNative(mode: InferenceMode, parts: Array<string | Part>): Promise<ModelAnswer> {
+  const prompt = parts.filter((p): p is string => typeof p === 'string').join('\n')
+  const photo = parts.find((p): p is Part => typeof p !== 'string')
+  const imageBase64 = photo && 'inlineData' in photo ? photo.inlineData.data : undefined
+  // The Android on-device model should answer in under about 256 tokens, and this path has no schema
+  // enforcement, so it is told to skip empty fields and to send the object alone. Every field is still
+  // checked in interpret.ts exactly as on the web.
+  const compact = `${prompt}\n\nOn this device: leave out any field that does not apply instead of sending "" or 0. Reply with ONLY the JSON object, nothing before or after it.`
+  const reply = await nativeGenerate(mode, remoteString('cloud_model'), compact, imageBase64)
+  if (!reply.ok || reply.text === undefined) {
+    if (reply.error === 'device_missing') throw new DeviceModelMissing()
+    throw new Error(reply.error ?? 'The read failed')
+  }
+  const source: Source = reply.source === 'device' ? 'device' : 'cloud'
+  // The same promise as on the web: an on-device-only read must never be shown if it came from anywhere else.
+  if (mode === InferenceMode.ONLY_ON_DEVICE && source !== 'device') throw new DeviceModelMissing()
+  return { text: reply.text, source }
 }
 
 export function run(route: RouteId, parts: Array<string | Part>): Promise<ModelAnswer> {

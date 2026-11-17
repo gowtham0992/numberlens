@@ -1,0 +1,120 @@
+/**
+ * Bridge to the Android app.
+ *
+ * On Android the same screen runs inside the NumberLens app, and every model
+ * call goes to Kotlin, where the Firebase AI Logic Android SDK runs it:
+ * Gemini Nano on the phone through AICore, or Gemini in the cloud. The web
+ * SDK is not used there at all.
+ *
+ * The routing table, the prompt, the checks on what comes back and all the
+ * arithmetic stay in this shared TypeScript, so the phone and the browser
+ * cannot drift apart. Kotlin is told which inference mode to use; it does
+ * not decide.
+ */
+
+export type NativeMode = 'only_on_device' | 'prefer_on_device' | 'prefer_in_cloud' | 'only_in_cloud'
+export type NativeStatus = 'unavailable' | 'downloadable' | 'downloading' | 'available'
+
+/** What Kotlin sends back for one read. */
+export interface NativeReply {
+  ok: boolean
+  text?: string
+  /** which path actually served the answer */
+  source?: 'device' | 'cloud'
+  /** 'device_missing' when on-device was required and is not there; otherwise a short reason */
+  error?: string
+}
+
+/** The object Kotlin injects with addJavascriptInterface. Every call returns at once; the answer comes through `settle`. */
+interface AndroidHost {
+  status(id: string): void
+  download(id: string): void
+  generate(id: string, requestJson: string): void
+}
+
+interface Pending {
+  resolve: (value: unknown) => void
+  progress?: (fraction: number) => void
+}
+
+declare global {
+  interface Window {
+    NumberLensAndroid?: AndroidHost
+    /** Kotlin calls these with evaluateJavascript. */
+    __numberlens?: {
+      settle(id: string, value: unknown): void
+      progress(id: string, fraction: number): void
+      /** a photo shared to the app from the gallery */
+      sharedPhoto(base64: string, mimeType: string): void
+    }
+  }
+}
+
+const pending = new Map<string, Pending>()
+let onShared: ((photo: Blob) => void) | null = null
+let waitingShared: Blob | null = null
+
+/** Register what to do with a photo shared to the app. A photo that arrived before this is delivered at once. */
+export function onSharedPhoto(handler: (photo: Blob) => void): () => void {
+  onShared = handler
+  if (waitingShared) { const p = waitingShared; waitingShared = null; handler(p) }
+  return () => { if (onShared === handler) onShared = null }
+}
+let nextId = 0
+
+function host(): AndroidHost | undefined {
+  return typeof window !== 'undefined' ? window.NumberLensAndroid : undefined
+}
+
+/** True when running inside the Android app. */
+export function isNative(): boolean {
+  return host() !== undefined
+}
+
+if (typeof window !== 'undefined') {
+  window.__numberlens = {
+    settle(id, value) {
+      pending.get(id)?.resolve(value)
+      pending.delete(id)
+    },
+    progress(id, fraction) {
+      pending.get(id)?.progress?.(fraction)
+    },
+    sharedPhoto(base64, mimeType) {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+      const photo = new Blob([bytes], { type: mimeType })
+      if (onShared) onShared(photo)
+      else waitingShared = photo
+    },
+  }
+}
+
+function call<T>(start: (h: AndroidHost, id: string) => void, progress?: (fraction: number) => void): Promise<T> {
+  const h = host()
+  if (!h) return Promise.reject(new Error('Not running in the Android app'))
+  const id = `nl${++nextId}`
+  return new Promise<T>((resolve) => {
+    pending.set(id, { resolve: resolve as (value: unknown) => void, progress })
+    start(h, id)
+  })
+}
+
+/** The on-device model's name as the phone reports it (for example nano-v4-full), once known. */
+export let nativeModelName: string | null = null
+
+export function nativeStatus(): Promise<NativeStatus> {
+  return call<{ status: NativeStatus; model?: string | null }>((h, id) => h.status(id)).then((r) => {
+    nativeModelName = r.model ?? nativeModelName
+    return r.status
+  })
+}
+
+export function nativeDownload(onProgress: (fraction: number) => void): Promise<void> {
+  return call<{ ok: boolean; error?: string }>((h, id) => h.download(id), onProgress).then((r) => {
+    if (!r.ok) throw new Error(r.error ?? 'download failed')
+  })
+}
+
+export function nativeGenerate(mode: NativeMode, cloudModel: string, prompt: string, imageBase64?: string): Promise<NativeReply> {
+  return call<NativeReply>((h, id) => h.generate(id, JSON.stringify({ mode, cloudModel, prompt, imageBase64: imageBase64 ?? null })))
+}

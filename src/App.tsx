@@ -4,6 +4,7 @@ import {
   DeviceModelMissing, deviceModelStatus, downloadDeviceModel, preparePhoto, type DeviceStatus, type Source,
 } from './ai/models'
 import { NeedsConsent, readPhoto, readPhotoInCloud, readText, today, type ReadResult } from './ai/read'
+import { onSharedPhoto } from './ai/native'
 import { NO_MODEL_JOBS, ROUTES } from './ai/routes'
 import { Editor } from './components/Editor'
 import { Picture, Yardstick } from './components/Pictures'
@@ -278,6 +279,11 @@ export default function App() {
     setAnchors(next)
     saveAnchors(draft.currency, next)
   }
+
+  // A photo shared to the Android app from the gallery is read as if it had just been taken.
+  const photoHandler = useRef(onPhoto)
+  useEffect(() => { photoHandler.current = onPhoto })
+  useEffect(() => onSharedPhoto((photo) => void photoHandler.current(photo)), [])
 
   const busy = read.s === 'reading'
   const canRead = firebaseConfigured && !busy

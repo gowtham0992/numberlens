@@ -14,7 +14,8 @@ createRoot(document.getElementById('root')!).render(
 )
 
 // Offline shell. Production only: in development it would cache stale modules.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Not inside the Android app: there the files are already on the phone.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !('NumberLensAndroid' in window)) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
       const urls = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin))
