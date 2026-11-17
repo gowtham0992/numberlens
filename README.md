@@ -21,27 +21,35 @@ NumberLens answers those five questions, and answers each one as a picture first
 ## How it works
 
 1. **Read.** A model reads the numbers out of a photo or a sentence and returns them as structured data. It is told to copy, never to calculate.
-2. **Check.** Every figure the model returns is re-parsed and range-checked in code ([`src/engine/interpret.ts`](src/engine/interpret.ts)). A figure that does not hold up is left blank and its box is marked "I could not read this". Nothing is filled in with a guess: no default quantity, no default currency, no default time.
+2. **Check.** Every figure the model returns is re-parsed and range-checked in code ([`src/engine/interpret.ts`](src/engine/interpret.ts)). A figure that does not hold up is left blank and its box is marked "I could not read this". Nothing is filled in with a guess: no default quantity, no default unit, no default currency, no default time.
 3. **Compute.** All arithmetic is plain, tested TypeScript ([`src/engine/engine.ts`](src/engine/engine.ts)). No model ever does a sum.
-4. **Show.** The answer is drawn as a length, an area or a count, with the digits as labels: a split bar for a discount, notes and coins to hand over at a till, one circle per hour of waiting, one square per day until a bill is due. Amounts are also compared to the person's own yardsticks ("$28 is about 2 hours of your work").
-5. **Verify.** The photo stays on screen next to the fields that were read from it, and every field can be corrected. When a receipt prints its own total, the app checks its lines against it and says so either way.
+4. **Show.** The answer fills the screen as one sentence and one picture that can be counted:
+   - a sale price is ten tiles, with the ones taken off shown striped;
+   - "which is cheaper" builds the same amount from each pack, side by side, with what each costs;
+   - "do I have enough" shows the basket against your money, then the notes and coins to hand over and the change to expect;
+   - a wait is a clock face with the slice shaded, plus one circle per hour;
+   - a bill is a calendar from today to the due day, and a bar against what you usually pay.
+
+   Amounts are also compared to the person's own yardsticks ("$28 is about 2 hours of your work").
+5. **Verify.** The photo stays on screen next to the fields read from it, and every field can be corrected. When a receipt prints its own total, the app checks its lines against it and says so either way.
 
 ## Hybrid inference: which job runs where, and why
 
-The routing is one object, [`src/ai/routes.ts`](src/ai/routes.ts). It selects the inference mode for every read and also renders the "Where does this run?" table inside the app, so the explanation shown to the user cannot drift from what the code does. All four inference modes are used, each for a reason:
+The routing is one object, [`src/ai/routes.ts`](src/ai/routes.ts). It selects the inference mode for every read and also renders the "How it works" panel inside the app, so the explanation shown to the user cannot drift from what the code does.
 
-| Job | Inference mode | Why |
-|---|---|---|
-| Read a photo | `ONLY_ON_DEVICE` | A photo of a bill, a payslip or a receipt is private. It is read on the device and never uploaded, and it works with no signal. |
-| Read text while "Keep it on this device" is on | `ONLY_ON_DEVICE` | Pasted text from a bill or a bank message gets the same promise as a photo. |
-| Read a photo on a device with no built-in model | `ONLY_IN_CLOUD`, after a per-photo yes | Phones and older computers cannot run a model. The app asks before each photo is sent instead of falling back silently. |
-| Read a short sentence | `PREFER_ON_DEVICE` | Free and private when the device can do it; falls back to the cloud so it works on any phone. |
-| Read a long pasted document | `PREFER_IN_CLOUD` | The on-device model holds only a few thousand words; long text goes to the larger cloud model and still works offline on-device. |
-| All the sums, and the words of the answer | No model | See below. |
+One switch, **Keep it on this device**, decides the trade. It is on by default wherever the device has a built-in model.
 
-"Keep it on this device" is a switch the person controls. It is on by default wherever the device has a built-in model. With it on, nothing they show is sent anywhere, and if the device cannot do the read, the app says so and nothing leaves.
+| When | Job | Inference mode | Why |
+|---|---|---|---|
+| The switch is on | Read a photo or text | `ONLY_ON_DEVICE` | A bill, a payslip or a bank message is private. It is read on the device and never uploaded, and it works with no signal. If the device cannot do the read, the app says so and nothing leaves. |
+| The switch is off, on a device with a built-in model | Read a photo or text | `PREFER_IN_CLOUD` | The person said this one is not private, so it takes the faster, more accurate path (about 2 to 3 seconds against 7, and better scores, in the tests below). With no signal it is still read on the device. |
+| The device has no built-in model (phones, older computers) | Read a photo | `ONLY_IN_CLOUD`, after a per-photo yes | The app asks before each photo is sent instead of sending it silently. Remote Config can switch this route off. |
+| The device has no built-in model yet | Read typed text | `PREFER_ON_DEVICE` | If the model finishes downloading while the app is open, the next read stays on the device with no change for the person. |
+| Always | The sums, and the words of the answer | No model | See "What we tried and removed". |
 
-Every answer carries a short trail saying where its numbers were read: this device, the cloud, or typed by hand.
+An earlier version had a fifth route for long pasted documents. Nothing in the product needed it, so it was removed rather than kept to make the list longer.
+
+Every answer says where its numbers were read: this device, the cloud, or typed by hand.
 
 ### Privacy guard
 
@@ -49,32 +57,45 @@ Every answer carries a short trail saying where its numbers were read: this devi
 
 ### Photos
 
-Every photo is shrunk to 1600 px and re-encoded as JPEG in the browser before any model sees it. That keeps a 12 MB phone photo from being uploaded to read a price tag, and it means HEIC and WebP photos work on-device, where the adapter accepts only JPEG and PNG.
+Every photo is shrunk to 1600 px and re-encoded as JPEG in the browser before any model sees it. That keeps a 12 MB phone photo from being uploaded to read a price tag, and it means WebP photos work on-device, where the adapter accepts only JPEG and PNG.
 
 ## Measured, not assumed
 
-Open the app with `?eval` to run the evaluation page ([`src/eval/`](src/eval/)). It sends the same 32 cases down the cloud path and the on-device path separately. A case passes only when every checked figure is exactly right.
+Open the app with `?eval` to run the evaluation page ([`src/eval/`](src/eval/)). It sends each case down the cloud path and the on-device path separately. A case passes only when every checked figure is exactly right.
 
-| Path | Typed text (16) | Synthetic images (6) | Real photos (10) | Median time per read |
+**The number that matters is the blind test.** Ten new photographs were chosen and labelled after the reading code and prompt were frozen, and scored without changing anything:
+
+| Blind test: 10 unseen real photos | Right | Notes |
+|---|---|---|
+| Cloud (`gemini-3.5-flash-lite`) | 5 / 10 | one run |
+| On-device (Gemini Nano in Chrome, MacBook) | 4, 4 and 2 / 10 | three runs; it varies |
+
+What happened on the ones it got wrong:
+
+- **Two card slips that print only a total.** The model read the total correctly, but the app had no line items and showed nothing.
+- **A receipt in Korean** with tax lines the app did not recognise. The lines disagreed with the printed total, so the list was flagged rather than shown as an answer.
+- **A station clock read as "6 51"**, which the app could not parse.
+- **A wall of departure screens**: nothing was read in the cloud. On one on-device run it was misread as a time of 0:02, which the app would have shown. That is the one case of a wrong answer being displayed.
+- **On-device only:** two single-price signs were taken for discounts (the percent box was flagged and no answer shown), and one run mislabelled a receipt as a bill.
+
+So on unseen photos the app is right about half the time in the cloud and about a third of the time on-device. Most misses end in "I could not read this" or a flagged list, not a wrong answer, but not all of them.
+
+Three of those failures have since been fixed in code (total-only slips, the "6 51" clock, and tax lines in any language by keeping the leading lines that add up to the printed total). **Those fixes have not been re-scored as a blind test, because the test is no longer blind.** A fair new score needs new photos.
+
+The earlier, easier sets, for comparison:
+
+| Path | Typed text (16) | Synthetic images (6) | Development photos (10) | Median time |
 |---|---|---|---|---|
-| Cloud (`gemini-3.5-flash-lite`) | 16 / 16 | 6 / 6 | 7 / 10 | 2.4 s |
-| On-device (Gemini Nano in Chrome, MacBook) | 15 / 16 | 5 / 6 | 8 / 10 | 7.1 s |
+| Cloud | 16 / 16 | 6 / 6 | 7 / 10 | 2.4 s |
+| On-device | 15 / 16 | 5 / 6 | 8 / 10 | 7.1 s |
 
-The real photos are ten freely licensed photographs from Wikimedia Commons ([`test-images/real/SOURCES.md`](test-images/real/SOURCES.md)): four shop receipts from Curaçao, Italy, Poland and the Netherlands, three shelf labels, and three station departure boards. The right answers were read off each photo by hand.
+These flatter the app and should be read that way:
 
-What went wrong on real photos, and what the app did about it:
+- **The development photos were used to improve the app**, so scores on them are not a test. The first run on them was 6 / 10 in the cloud and 4 / 10 on-device, which is about what the blind test later showed.
+- **The typed sentences are clean and resemble the prompt's examples.** One is an example in the prompt.
+- **No real bill or payslip has been tested.** People do not publish those. The bill mode has only been tried on a synthetic letter and typed sentences.
 
-- **A creased Dutch receipt** printed "5 x 0,75" under an item. Both models listed it as a sixth item. The lines then disagreed with the receipt's printed total, so the app flagged the list instead of showing a wrong total. The code now recognises that kind of working-out line and drops it when doing so makes the lines match the printed total.
-- **A shelf label reading "$11" beside "was $16"**: the on-device model read only one of the two prices. The app showed the box it could not fill, and no answer.
-- **A station sign listing two trains**: the cloud model read the departure time but not the clock on the sign.
-- **One cloud failure was not a misread**: the model returned "high demand, try again later".
-- **On-device results vary between runs.** In an earlier run with a shorter prompt it passed all 22 text and synthetic cases; in this run it missed one of each.
-
-Read the table with these limits in mind:
-
-- **Ten real photos is a small sample**, and none is a bill or a payslip: people do not publish those, so the bill mode has only been tested on a synthetic letter.
-- **The real photos were used to improve the app.** The first run on them scored 6 / 10 in the cloud and 4 / 10 on-device. They exposed four gaps that were then fixed: single price labels had no home, "was / now" prices with no percent, discount lines printed as minus amounts, and tax printed as already included. Because fixes were made after seeing these photos, this is a development set, not a blind test. A blind test needs new photos.
-- **One text case** (the app's own placeholder sentence) is also an example in the prompt. The other prompt examples differ from every case.
+All photographs are freely licensed, from Wikimedia Commons: [development set](test-images/real/SOURCES.md), [blind set](test-images/blind/SOURCES.md).
 
 ## What we tried and removed
 
@@ -82,18 +103,22 @@ An earlier version asked the model to rephrase the answer in one friendly senten
 
 ## Works with no signal
 
-NumberLens is an installable web app with an offline shell ([`public/sw.js`](public/sw.js)). After one visit it opens with no connection, and on-device reads keep working because they never needed the network.
+NumberLens is an installable web app with an offline shell ([`public/sw.js`](public/sw.js)).
+
+This was tested by serving the production build, opening it once in Chrome, then stopping the server and reloading. The first attempt showed a blank page: the saved script was being skipped because the cache lookup honoured the `Vary` header. With that fixed, the app loaded with the server unreachable and read a typed bill on-device ("Numbers read on this device").
+
+The limit of that test: the computer itself was still online, so it shows the app needs nothing from its own server, not that it survives airplane mode. Firebase start-up with the network fully off has not been tested.
 
 ## Firebase products used
 
-- **Firebase AI Logic** (`firebase/ai`): hybrid inference with Gemini Nano in Chrome and a Gemini cloud model, all four inference modes, structured output with the same schema on both paths.
+- **Firebase AI Logic** (`firebase/ai`): hybrid inference with Gemini Nano in Chrome and a Gemini cloud model, four inference modes each chosen for a stated reason, structured output with the same schema on both paths.
 - **App Check**: reCAPTCHA Enterprise in production, debug token in development. Started at page load so the token is ready before the first read.
 - **Remote Config**: `cloud_model` changes the cloud model without a redeploy (read fresh on every call), and `cloud_photo_enabled` is a kill switch for the consented cloud photo route.
 - **Hosting**: the live demo.
 
 ## Accessibility of the app itself
 
-Text meets WCAG AA contrast. The question tabs follow the ARIA tabs pattern (arrow keys, Home, End). Every picture carries the full answer as its accessible name. Fields that are wrong say what is wrong, in words, under the field. The typeface is Atkinson Hyperlegible Next, chosen because its digits are built to be told apart. Times are shown in 12-hour form only, and a time typed without am or pm is read as the next one coming, with a note saying how it was read.
+Text meets WCAG AA contrast. The five questions follow the ARIA tabs pattern (arrow keys, Home, End). Dialogs are native `<dialog>` elements, so focus is trapped inside them and Escape closes them. Every picture carries the full answer as its accessible name. Meaning never rests on colour alone: what is taken off is striped, and a warning always has a word next to it. Fields that are wrong say what is wrong, in words, under the field. The typeface is Atkinson Hyperlegible Next, chosen because its digits are built to be told apart. Times are shown in 12-hour form only, and a time typed without am or pm is read as the next one coming, with a note saying how it was read.
 
 ## Run it
 
@@ -117,11 +142,11 @@ npm run build    # production build
 ## Status and honest limits
 
 - It has not yet been tried by people with dyscalculia. The design choices (pictures before digits, a typeface with distinct numerals, no model-written numbers) are informed guesses until it has.
-- Accuracy on real photos has been measured on ten photographs only, and they were also used to improve the app (see above).
-- On-device reading needs desktop Chrome. On a phone, the same code uses the cloud paths, with consent for each photo. That is the wrong way round for a shop or a bus stop, and it is a limit of where the on-device model runs today, not a choice.
-- An on-device read takes about 6 seconds on a recent laptop, and the first one in a session is slower while the model loads.
+- On unseen real photos it is right about half the time in the cloud and a third of the time on-device (see above). It is far better on typed sentences.
+- On-device reading needs desktop Chrome. On a phone, the same code uses the cloud, with consent for each photo. That is the wrong way round for a shop or a bus stop, and it is a limit of where the on-device model runs today. The honest fit for on-device today is private papers read at a computer.
+- An on-device read takes about 7 seconds on a recent laptop, and the first one in a session is slower while the model loads.
 - The cloud model's free tier allows 15 reads a minute. When that is used up the app says the cloud reader is busy.
-- Offline loading was built but has not been tested with the network switched off.
+- Numbers are not marked on the photo itself; the photo is shown beside the fields instead.
 - Cash suggestions cover USD, CAD, AUD, GBP, EUR, INR and JPY. Tax is a single percentage the person types in.
 - NumberLens is an aid, not advice. Important amounts should be checked with someone you trust.
 

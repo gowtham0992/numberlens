@@ -96,6 +96,8 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
       // On-device, the model sometimes copies a receipt's TOTAL into moneyInHand. Only typed text can state it.
       const have = from === 'text' ? money(raw.moneyInHand) : null
       const printed = money(raw.printedTotal)
+      // A card slip prints only a total. That total is the one thing bought.
+      if (lines.length === 0 && printed !== null) lines = [{ label: label || 'Total', amount: printed }]
       if (lines.length === 0) return null
       const sum = (ls: typeof lines) => ls.reduce((acc, l) => acc + parseMoney(l.amount)!, 0)
       if (printed !== null) {
@@ -107,7 +109,10 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
           const noTax = lines.filter((l) => !TAX_LINE.test(l.label))
           const noWorking = lines.filter((l) => !WORKING_LINE.test(l.label))
           const noBoth = noTax.filter((l) => !WORKING_LINE.test(l.label))
-          const fixed = [noTax, noWorking, noBoth].find((ls) => ls.length > 0 && ls.length < lines.length && Math.abs(sum(ls) - target) <= 1)
+          // Items come first on a receipt; totals and tax breakdowns follow, in any language.
+          // So also try the leading lines alone: the longest run from the top that adds up to the printed total.
+          const leading = lines.map((_, i) => lines.slice(0, i + 1)).reverse()
+          const fixed = [noTax, noWorking, noBoth, ...leading].find((ls) => ls.length > 0 && ls.length < lines.length && Math.abs(sum(ls) - target) <= 1)
           if (fixed) lines = fixed
           // Still disagreeing with the receipt's own total: something was misread or missed.
           else unsure.push('total.items')

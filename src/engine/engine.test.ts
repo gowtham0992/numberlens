@@ -111,6 +111,7 @@ describe('time', () => {
   it.each([['14:05', 845], ['2:05 pm', 845], ['9am', 540], ['12am', 0], ['12:30 pm', 750], ['23.59', 1439]])(
     '%s -> %d', (s, m) => expect(parseClock(s)).toBe(m))
   it('ignores the seconds a station clock shows', () => expect(parseClock('10:54:30')).toBe(654))
+  it('reads "6 51" as 6:51', () => expect(parseClock('6 51')).toBe(411))
   it.each(['25:00', '13pm', '9:75', 'noonish', '14:05 pm'])('rejects %s', (s) => expect(parseClock(s)).toBeNull())
   it('counts minutes until', () => {
     expect(timeUntil(845, 930)).toMatchObject({ minutes: 85, hours: 1, restMinutes: 25, tomorrow: false })
@@ -246,6 +247,17 @@ describe('toReading: the model is an unreliable reader', () => {
     const r = read({ kind: 'total', printedTotal: '14,21', items: [
       { label: 'MIRAS OLIJFOLIE', amount: '3,99' }, { label: 'POMPOENPIT', amount: '1,99' }, { label: 'POMPOENPITTEN', amount: '1,99' },
       { label: 'BISKUVI', amount: '2,49' }, { label: 'BROOD SIMIT', amount: '3,75' }, { label: '5 x 0,75', amount: '3,75' }] })
+    expect(r?.unsure).toEqual([])
+    expect(r?.kind === 'total' && r.items.length).toBe(5)
+  })
+  it('treats a card slip that prints only a total as one thing bought', () => {
+    expect(read({ kind: 'total', currency: 'EUR', items: [], printedTotal: '29,65' }))
+      .toMatchObject({ kind: 'total', items: [{ label: 'Total', amount: '29.65' }], unsure: [] })
+  })
+  it('keeps the leading lines that add up, whatever language the tax lines are in', () => {
+    const r = read({ kind: 'total', currency: 'KRW', printedTotal: '76,000', items: [
+      { label: 'a', amount: '29,000' }, { label: 'b', amount: '14,000' }, { label: 'c', amount: '13,000' }, { label: 'd', amount: '14,000' },
+      { label: 'e', amount: '6,000' }, { label: '부가세 과세물품가액', amount: '69,094' }, { label: '부가세', amount: '6,906' }] })
     expect(r?.unsure).toEqual([])
     expect(r?.kind === 'total' && r.items.length).toBe(5)
   })
