@@ -1,4 +1,4 @@
-import { parseMoney } from '../engine/engine'
+import { parseClock, parseMoney } from '../engine/engine'
 import type { Reading } from '../engine/interpret'
 import billPng from '../../test-images/bill.png'
 import departuresPng from '../../test-images/departures.png'
@@ -6,6 +6,16 @@ import receiptMessyPng from '../../test-images/receipt-messy.png'
 import receiptPng from '../../test-images/receipt.png'
 import saleTagPng from '../../test-images/sale-tag.png'
 import shelfPng from '../../test-images/shelf.png'
+import realKitchener from '../../test-images/real/board-kitchener.jpg'
+import realPaddington from '../../test-images/real/board-paddington.jpg'
+import realPenzance from '../../test-images/real/board-penzance.jpg'
+import realCuracao from '../../test-images/real/receipt-curacao.jpg'
+import realItaly from '../../test-images/real/receipt-italy.jpg'
+import realNetherlands from '../../test-images/real/receipt-netherlands.jpg'
+import realPoland from '../../test-images/real/receipt-poland.jpg'
+import realChicken from '../../test-images/real/shelf-chicken.jpg'
+import realCola from '../../test-images/real/shelf-cola.jpg'
+import realKleenex from '../../test-images/real/shelf-kleenex.jpg'
 
 /**
  * Evaluation cases. Each one says what a correct read looks like; `check`
@@ -59,6 +69,23 @@ function bill(amount: number, due: string, currency?: string) {
     ...(currency ? want(r.currency === currency, `currency ${r.currency ?? 'missing'}`) : []),
   ]
 }
+/** A real receipt or price label: the lines must add up to the true amount (and match the printed total when there is one). */
+function adds(sum: number, printed = true) {
+  const got = (r: Extract<Reading, { kind: 'total' }>) => r.items.reduce((s, i) => s + (cents(i.amount) ?? 0), 0)
+  return (r: Reading | null) => r?.kind !== 'total' ? [`kind was ${r?.kind ?? 'nothing'}`] : [
+    ...want(got(r) === sum, `lines add to ${(got(r) / 100).toFixed(2)}`),
+    ...(printed ? want(cents(r.printedTotal) === sum, `printed total ${r.printedTotal ?? 'missing'}`) : []),
+    ...want(!r.unsure.includes('total.items'), 'flagged as not adding up'),
+  ]
+}
+/** A real departure board: the departure time (any acceptable one) and the clock time shown on the board. */
+function board(targets: string[], now: string) {
+  const mins = (s?: string) => (s ? parseClock(s) : null)
+  return (r: Reading | null) => r?.kind !== 'time' ? [`kind was ${r?.kind ?? 'nothing'}`] : [
+    ...want(targets.some((t) => mins(t) === mins(r.target)), `target ${r.target}`),
+    ...want(mins(r.now) === mins(now), `now ${r.now ?? 'missing'}`),
+  ]
+}
 const nothing = (r: Reading | null) => want(r === null, `read a ${r?.kind}`)
 
 export const CASES: Case[] = [
@@ -84,4 +111,22 @@ export const CASES: Case[] = [
   { id: 'P04 two shelf labels (synthetic)', input: { image: shelfPng }, check: compare([250, 500, 'g'], [420, 1, 'kg']) },
   { id: 'P05 departure board (synthetic)', input: { image: departuresPng }, check: time('17:45') },
   { id: 'P06 electricity bill letter (synthetic)', input: { image: billPng }, check: bill(8420, '2026-11-28') },
+  // Real photographs from Wikimedia Commons (see test-images/real/SOURCES.md). Ground truth read by hand.
+  { id: 'R01 receipt, Curacao, 2 lines', input: { image: realCuracao }, check: adds(724) },
+  { id: 'R02 receipt, Italy, VAT printed as included', input: { image: realItaly }, check: adds(1185) },
+  { id: 'R03 receipt, Poland, with a minus discount line', input: { image: realPoland }, check: adds(827) },
+  { id: 'R04 receipt, Netherlands, creased, on fabric', input: { image: realNetherlands }, check: adds(1421) },
+  { id: 'R05 shelf label, Sydney, "was $16" next to $11', input: { image: realKleenex }, check: (r) => {
+    // Right either as the single current price, or as a reduction from 16 that leaves 11 to pay.
+    if (r?.kind === 'discount') {
+      const pay = Math.round((cents(r.price) ?? 0) * (1 - Number(r.percentOff) / 100))
+      return want(cents(r.price) === 1600 && pay === 1100, `was ${r.price || '?'}, ${r.percentOff || '?'}% off`)
+    }
+    return adds(1100, false)(r)
+  } },
+  { id: 'R06 shelf label, France, split price 2.09', input: { image: realCola }, check: adds(209, false) },
+  { id: 'R07 shelf label, Moscow, small label under product', input: { image: realChicken }, check: adds(41999, false) },
+  { id: 'R08 platform screen, Ontario, two departure times', input: { image: realKitchener }, check: board(['11:05', '11:10'], '10:54') },
+  { id: 'R09 platform sign, Penzance, at night', input: { image: realPenzance }, check: board(['23:45'], '23:10') },
+  { id: 'R10 platform sign, Paddington, two trains listed', input: { image: realPaddington }, check: board(['21:45'], '21:14') },
 ]

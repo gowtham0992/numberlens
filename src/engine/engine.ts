@@ -266,7 +266,8 @@ export function cashPlan(amount: Cents, currency: string): CashPlan | null {
 
 /** "14:05", "2:05 pm", "9am" -> minutes after midnight. null if unreadable. */
 export function parseClock(input: string): number | null {
-  const m = input.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?$/)
+  // Seconds ("10:54:30", as station clocks show) are accepted and ignored.
+  const m = input.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h](\d{2}))?(?::\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?$/)
   if (!m) return null
   let h = Number(m[1])
   const min = m[2] ? Number(m[2]) : 0

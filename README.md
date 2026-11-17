@@ -10,7 +10,7 @@ Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) 
 
 Dyscalculia is a specific difficulty with numbers: sizes, sums, percentages and time do not "land" the way they do for most people. It is not about intelligence, and a calculator does not fix it, because a calculator answers with another number. Everyday moments are the hard part:
 
-- "30% off" on a tag: is that a lot? What do I pay?
+- "30% off" on a tag, or "was $16, now $11": is that a lot? What do I pay?
 - "3 for $5" or "$1.89 each": which is cheaper?
 - A basket and a ten in my hand: do I have enough, and what do I hand over?
 - "Departs 3:30 pm": how long is that from now, or did I just miss it?
@@ -53,18 +53,28 @@ Every photo is shrunk to 1600 px and re-encoded as JPEG in the browser before an
 
 ## Measured, not assumed
 
-Open the app with `?eval` to run the evaluation page ([`src/eval/`](src/eval/)). It sends the same 22 cases down the cloud path and the on-device path separately. A case passes only when every checked figure is exactly right.
+Open the app with `?eval` to run the evaluation page ([`src/eval/`](src/eval/)). It sends the same 32 cases down the cloud path and the on-device path separately. A case passes only when every checked figure is exactly right.
 
-| Path | Text (16) | Photos (6) | Median time per read |
-|---|---|---|---|
-| Cloud (`gemini-3.5-flash-lite`) | 16 / 16 | 6 / 6 | 1.2 s |
-| On-device (Gemini Nano in Chrome, MacBook) | 16 / 16 | 6 / 6 | 5.7 s |
+| Path | Typed text (16) | Synthetic images (6) | Real photos (10) | Median time per read |
+|---|---|---|---|---|
+| Cloud (`gemini-3.5-flash-lite`) | 16 / 16 | 6 / 6 | 7 / 10 | 2.4 s |
+| On-device (Gemini Nano in Chrome, MacBook) | 15 / 16 | 5 / 6 | 8 / 10 | 7.1 s |
 
-Read this table with its limits in mind:
+The real photos are ten freely licensed photographs from Wikimedia Commons ([`test-images/real/SOURCES.md`](test-images/real/SOURCES.md)): four shop receipts from Curaçao, Italy, Poland and the Netherlands, three shelf labels, and three station departure boards. The right answers were read off each photo by hand.
 
-- **The photos are synthetic.** They are rendered images of a receipt, a tilted receipt with tax, card and change lines, a sale tag, two shelf labels, a departure board and a bill. They are not camera photos. Real photos, with glare, blur and clutter, will score lower, and that test has not been run yet.
-- **The set is small**, and one case (the app's own placeholder sentence) is also an example in the prompt. The other prompt examples are different from every case.
-- **These are the scores after two fixes.** The first cloud run scored 8 / 12 on text before it hit the free-tier rate limit: the model skipped optional fields, so every field was made required. The first on-device run then missed two cases: it called "3 for $5" a discount, and on the tilted receipt it took the subtotal as the total and copied the total into "money in hand". Two prompt rules and one code rule (a photo can never say how much money you are holding) fixed both. Because those rules were written after seeing the failures, those two cases are no longer a blind test.
+What went wrong on real photos, and what the app did about it:
+
+- **A creased Dutch receipt** printed "5 x 0,75" under an item. Both models listed it as a sixth item. The lines then disagreed with the receipt's printed total, so the app flagged the list instead of showing a wrong total. The code now recognises that kind of working-out line and drops it when doing so makes the lines match the printed total.
+- **A shelf label reading "$11" beside "was $16"**: the on-device model read only one of the two prices. The app showed the box it could not fill, and no answer.
+- **A station sign listing two trains**: the cloud model read the departure time but not the clock on the sign.
+- **One cloud failure was not a misread**: the model returned "high demand, try again later".
+- **On-device results vary between runs.** In an earlier run with a shorter prompt it passed all 22 text and synthetic cases; in this run it missed one of each.
+
+Read the table with these limits in mind:
+
+- **Ten real photos is a small sample**, and none is a bill or a payslip: people do not publish those, so the bill mode has only been tested on a synthetic letter.
+- **The real photos were used to improve the app.** The first run on them scored 6 / 10 in the cloud and 4 / 10 on-device. They exposed four gaps that were then fixed: single price labels had no home, "was / now" prices with no percent, discount lines printed as minus amounts, and tax printed as already included. Because fixes were made after seeing these photos, this is a development set, not a blind test. A blind test needs new photos.
+- **One text case** (the app's own placeholder sentence) is also an example in the prompt. The other prompt examples differ from every case.
 
 ## What we tried and removed
 
@@ -100,14 +110,14 @@ For local development, register an App Check debug token and put it in `.env.dev
 On-device reading needs desktop Chrome with the built-in Gemini Nano model available. Without it, text falls back to the cloud and photos ask for consent first. Open `http://localhost:5173/?eval` to run the evaluation.
 
 ```bash
-npm test         # 84 tests for the arithmetic and the reading checks
+npm test         # tests for the arithmetic and the reading checks
 npm run build    # production build
 ```
 
 ## Status and honest limits
 
 - It has not yet been tried by people with dyscalculia. The design choices (pictures before digits, a typeface with distinct numerals, no model-written numbers) are informed guesses until it has.
-- Accuracy has only been measured on typed sentences and synthetic images (see above), not on real camera photos.
+- Accuracy on real photos has been measured on ten photographs only, and they were also used to improve the app (see above).
 - On-device reading needs desktop Chrome. On a phone, the same code uses the cloud paths, with consent for each photo. That is the wrong way round for a shop or a bus stop, and it is a limit of where the on-device model runs today, not a choice.
 - An on-device read takes about 6 seconds on a recent laptop, and the first one in a session is slower while the model loads.
 - The cloud model's free tier allows 15 reads a minute. When that is used up the app says the cloud reader is busy.

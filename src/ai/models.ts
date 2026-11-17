@@ -42,7 +42,8 @@ const FIELD = {
   currency: 'ISO currency code seen (USD, GBP, EUR, INR, JPY, CAD, AUD). Empty string if no currency is shown.',
   label: 'Short name of the thing: the product, the bus, or who the bill is from.',
   price: 'discount only: the ORIGINAL price before the discount, digits as written, e.g. "40.00".',
-  percentOff: 'discount only: the percent taken off, as a number. "30% off" is 30.',
+  percentOff: 'discount only: the percent taken off, as a number. "30% off" is 30. 0 if no percent is printed.',
+  salePrice: 'discount only: the NEW lower price, when a label prints both an old price and a new one ("was $16, now $11" is "11"). Otherwise empty.',
   items: 'compare: exactly two options. total: one entry per line bought.',
   itemLabel: 'Name of this option or line. For compare, make the two names different.',
   itemAmount: 'The price of this option or line, digits as written.',
@@ -63,7 +64,7 @@ const FIELD = {
 /** JSON Schema for the on-device model (Prompt API `responseConstraint`). */
 const READ_JSON_SCHEMA = {
   type: 'object',
-  required: ['kind', 'currency', 'label', 'price', 'percentOff', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
+  required: ['kind', 'currency', 'label', 'price', 'percentOff', 'salePrice', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
   additionalProperties: false,
   properties: {
     kind: { type: 'string', enum: KINDS, description: FIELD.kind },
@@ -71,6 +72,7 @@ const READ_JSON_SCHEMA = {
     label: { type: 'string', description: FIELD.label },
     price: { type: 'string', description: FIELD.price },
     percentOff: { type: 'number', description: FIELD.percentOff },
+    salePrice: { type: 'string', description: FIELD.salePrice },
     items: {
       type: 'array',
       description: FIELD.items,
@@ -103,6 +105,7 @@ const READ_CLOUD_SCHEMA = Schema.object({
     label: Schema.string({ description: FIELD.label }),
     price: Schema.string({ description: FIELD.price }),
     percentOff: Schema.number({ description: FIELD.percentOff }),
+    salePrice: Schema.string({ description: FIELD.salePrice }),
     items: Schema.array({
       description: FIELD.items,
       items: Schema.object({
@@ -122,17 +125,19 @@ const READ_CLOUD_SCHEMA = Schema.object({
     amountDue: Schema.string({ description: FIELD.amountDue }),
     dueDate: Schema.string({ description: FIELD.dueDate }),
   },
-  propertyOrdering: ['kind', 'currency', 'label', 'price', 'percentOff', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
+  propertyOrdering: ['kind', 'currency', 'label', 'price', 'percentOff', 'salePrice', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
 })
 
 
-const BLANK = { kind: 'none', currency: '', label: '', price: '', percentOff: 0, items: [], printedTotal: '', moneyInHand: '', targetTime: '', nowTime: '', amountDue: '', dueDate: '' }
+const BLANK = { kind: 'none', currency: '', label: '', price: '', percentOff: 0, salePrice: '', items: [], printedTotal: '', moneyInHand: '', targetTime: '', nowTime: '', amountDue: '', dueDate: '' }
 const example = (said: string, o: object) => `"${said}" -> ${JSON.stringify({ ...BLANK, ...o })}`
 // Only the first example is also an evaluation case (it is the app's own
 // placeholder text and has to work). The rest are deliberately different
 // from every case in src/eval/cases.ts, so the evaluation is held out.
 const EXAMPLES = [
   example('Jacket was $40, now 30% off', { kind: 'discount', label: 'Jacket', currency: 'USD', price: '40', percentOff: 30 }),
+  example('Tissues: was $9, now $6', { kind: 'discount', label: 'Tissues', currency: 'USD', price: '9', salePrice: '6' }),
+  example('Lemonade 1.5 L €1.85', { kind: 'total', currency: 'EUR', items: [{ label: 'Lemonade 1.5 L', amount: '1.85' }] }),
   example('Headphones €60, 20% off today', { kind: 'discount', label: 'Headphones', currency: 'EUR', price: '60', percentOff: 20 }),
   example('400 g oats for £1.60 or 1 kg for £3.10', { kind: 'compare', currency: 'GBP', items: [{ label: '400 g oats', amount: '1.60', quantity: 400, unit: 'g' }, { label: '1 kg oats', amount: '3.10', quantity: 1, unit: 'kg' }] }),
   example('Soap 4 for $6 or $1.75 each', { kind: 'compare', currency: 'USD', items: [{ label: '4 pack', amount: '6', quantity: 4, unit: 'item' }, { label: 'Single', amount: '1.75', quantity: 1, unit: 'item' }] }),
@@ -145,14 +150,14 @@ const EXAMPLES = [
 export const READ_INSTRUCTION = `You copy numbers out of what you are shown. You never calculate and never invent a number.
 Pick the ONE situation it is and fill only that situation's fields:
 
-discount - a price with a percent off. Fields: label, currency, price (the price BEFORE the discount), percentOff.
+discount - a price that has been reduced: a percent off, or an old price next to a new one. Fields: label, currency, price (the price BEFORE the discount), percentOff, salePrice.
 compare - two offers of a similar product, to see which is cheaper. Fields: currency, items (exactly two: label, amount, quantity, unit).
-total - a receipt, bill of items or list of prices to add up. Fields: currency, items (label, amount for each line bought), printedTotal, moneyInHand.
+total - a receipt, a list of prices to add up, or ONE price tag or shelf label showing a single price (one item). Fields: currency, items (label, amount for each line bought), printedTotal, moneyInHand.
 time - when something leaves, starts or happens. Fields: label, targetTime, nowTime.
 bill - a bill, invoice or letter asking for one payment by a date. Fields: label, currency, amountDue, dueDate.
 none - nothing a person would need help with.
 
-Rules: copy every figure exactly as written. Fill EVERY field: use "" (or 0 for percentOff, [] for items) for a field that does not apply or cannot be read. Always give the currency when a currency sign or code is shown ($ alone is USD). For total, list the things bought, and list any tax or tip line as an item too; do NOT list subtotal, total, cash, card or change lines as items. printedTotal is the FINAL amount to pay, after tax, never the subtotal. \"3 for $5\" or \"2 for £3\" is a multi-buy price: that is compare (quantity 3, unit item), never discount; discount needs a percent sign.
+Rules: copy every figure exactly as written. Fill EVERY field: use "" (or 0 for percentOff, [] for items) for a field that does not apply or cannot be read. Always give the currency when a currency sign or code is shown ($ alone is USD). For total, list the things bought, and list any tax or tip line as an item too; do NOT list subtotal, total, cash, card or change lines as items. printedTotal is the FINAL amount to pay, after tax, never the subtotal. \"3 for $5\" or \"2 for £3\" is a multi-buy price: that is compare (quantity 3, unit item), never discount. A label with just one price is total with one item, not none.
 
 Examples:
 ${EXAMPLES}`

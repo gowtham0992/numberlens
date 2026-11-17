@@ -207,14 +207,17 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
   if (kind === 'total') {
     const items: { label: string; amount: number }[] = []
     d.total.items.forEach((it, i) => {
-      const cents = amount(it.amount, `total.items.${i}`, problems)
-      if (cents !== undefined) items.push({ label: it.label.trim() || 'Item', amount: cents })
+      if (!it.amount.trim()) return
+      // A minus amount is a discount line, as printed on receipts.
+      const cents = parseMoney(it.amount)
+      if (cents === null) { problems[`total.items.${i}`] = MONEY_HINT; return }
+      if (cents !== 0) items.push({ label: it.label.trim() || 'Item', amount: cents })
     })
     const have = amount(d.total.have, 'total.have', problems)
     const taxText = d.total.taxPercent.trim()
     const tax = Number(taxText.replace('%', ''))
     if (taxText && !(tax >= 0 && tax <= 50)) problems['total.taxPercent'] = 'Type a number from 0 to 50'
-    if (items.length === 0) return none('Add at least one price.')
+    if (items.length === 0 || items.reduce((x, i) => x + i.amount, 0) <= 0) return none('Add at least one price.')
     const r = total(items, have, taxText && !problems['total.taxPercent'] ? tax : 0)
     const anchor = bestAnchor(r.total, anchors)
     const notes: Told['notes'] = []

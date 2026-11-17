@@ -27,6 +27,12 @@ export type Reading = { unsure: string[]; currency?: string } & (
 /** Lines on a receipt that are not things you bought. Tax and tips stay in: they are part of what you pay. */
 const NOT_AN_ITEM = /\b(sub\s*-?total|total|change|cash|card|visa|mastercard|amex|debit|credit|tender(ed)?|balance|amount\s+due|paid|payment|rounding)\b/i
 
+/** Tax lines, in the languages of the receipts we have seen. */
+const TAX_LINE = /\b(tax|vat|gst|hst|iva|btw|ptu|mwst|ust|tva|moms)\b/i
+
+/** "5 x 0,75" or "2 @ 1.99": the working-out printed under an item, not an item itself. */
+const WORKING_LINE = /^\W*\d+([.,]\d+)?\s*(kg|g|l)?\s*[x×@]\s*[\d.,]+/i
+
 const KNOWN_UNITS = new Set(['g', 'kg', 'oz', 'lb', 'ml', 'cl', 'l', 'fl oz', 'item'])
 
 /** `from` matters: a photo of a receipt can never say how much money you are holding. */
@@ -48,7 +54,13 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
   switch (raw.kind) {
     case 'discount': {
       const price = money(raw.price)
-      const pct = percent(raw.percentOff)
+      let pct = percent(raw.percentOff)
+      // "Was 16, now 11" prints no percent. Work it out here, in code, from the two prices.
+      const sale = money(raw.salePrice)
+      if (pct === null && price !== null && sale !== null) {
+        const was = parseMoney(price)!, now = parseMoney(sale)!
+        if (now < was) pct = String(Math.round(((was - now) / was) * 1_000_000) / 10_000)
+      }
       if (price === null && pct === null) return null
       if (price === null) unsure.push('discount.price')
       if (pct === null) unsure.push('discount.percentOff')
@@ -78,8 +90,9 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
     }
 
     case 'total': {
-      const lines = items
-        .map((i) => ({ label: text(i.label) || 'Item', amount: money(i.amount) }))
+      let lines = items
+        // A line may be negative: receipts print discounts and coupons as minus amounts.
+        .map((i) => ({ label: text(i.label) || 'Item', amount: money(i.amount, true) }))
         .filter((l): l is { label: string; amount: string } => l.amount !== null)
         .filter((l) => !NOT_AN_ITEM.test(l.label))
         .slice(0, 40)
@@ -87,11 +100,23 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
       const have = from === 'text' ? money(raw.moneyInHand) : null
       const printed = money(raw.printedTotal)
       if (lines.length === 0) return null
+      const sum = (ls: typeof lines) => ls.reduce((acc, l) => acc + parseMoney(l.amount)!, 0)
       if (printed !== null) {
-        const sum = lines.reduce((s, l) => s + parseMoney(l.amount)!, 0)
-        // The receipt's own total disagrees with the lines we read: something was misread or missed.
-        if (Math.abs(sum - parseMoney(printed)!) > 1) unsure.push('total.items')
+        const target = parseMoney(printed)!
+        if (Math.abs(sum(lines) - target) > 1) {
+          // Many receipts print the tax that is already INSIDE the prices ("di cui IVA", "BTW", "incl. VAT").
+          // If leaving the tax lines out makes the lines match the printed total, that is what happened.
+          // Receipts also print "5 x 0,75" under an item as its working-out, which a model may list as a second item.
+          const noTax = lines.filter((l) => !TAX_LINE.test(l.label))
+          const noWorking = lines.filter((l) => !WORKING_LINE.test(l.label))
+          const noBoth = noTax.filter((l) => !WORKING_LINE.test(l.label))
+          const fixed = [noTax, noWorking, noBoth].find((ls) => ls.length > 0 && ls.length < lines.length && Math.abs(sum(ls) - target) <= 1)
+          if (fixed) lines = fixed
+          // Still disagreeing with the receipt's own total: something was misread or missed.
+          else unsure.push('total.items')
+        }
       }
+      if (sum(lines) <= 0) return null
       return { ...base, kind: 'total', items: lines, ...(have !== null ? { have } : {}), ...(printed !== null ? { printedTotal: printed } : {}) }
     }
 
@@ -122,11 +147,12 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
   }
 }
 
-/** A positive, sane amount as a plain string ("12.50"), or null. */
-function money(v: unknown): string | null {
+/** A sane amount as a plain string ("12.50"), or null. Positive unless `allowNegative` (discount lines). */
+function money(v: unknown, allowNegative = false): string | null {
   if (typeof v !== 'string' && typeof v !== 'number') return null
   const cents = parseMoney(v)
-  if (cents === null || cents <= 0 || cents >= 1_000_000_000) return null
+  if (cents === null || cents === 0 || Math.abs(cents) >= 1_000_000_000) return null
+  if (cents < 0 && !allowNegative) return null
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)
 }
 

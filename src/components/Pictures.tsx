@@ -73,8 +73,12 @@ function CompareBars({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'c
 function TotalBars({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'total' }>; m: Money; spoken: string }) {
   const { items, r, cash } = answer
   const scale = Math.max(r.total, r.have ?? 0) || 1
-  const shown = items.slice(0, 8)
-  const restAmount = items.slice(8).reduce((s, i) => s + i.amount, 0)
+  // Discount lines (minus amounts) are already taken off the total; only real items are drawn as blocks,
+  // shrunk to fit so the bar's length is still the true total.
+  const bought = items.filter((i) => i.amount > 0)
+  const fit = (r.total - r.tax) / (bought.reduce((s, i) => s + i.amount, 0) || 1)
+  const shown = bought.slice(0, 8)
+  const restAmount = bought.slice(8).reduce((s, i) => s + i.amount, 0)
   return (
     <figure className="pic" role="img" aria-label={spoken}>
       <div aria-hidden="true">
@@ -83,9 +87,9 @@ function TotalBars({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'tot
             <div className="row-label">It costs</div>
             <div className="bar bar-open">
               {shown.map((it, i) => (
-                <div className="seg seg-item" key={i} style={{ width: `${(it.amount / scale) * 100}%` }}><span>{it.label}</span></div>
+                <div className="seg seg-item" key={i} style={{ width: `${((it.amount * fit) / scale) * 100}%` }}><span>{it.label}</span></div>
               ))}
-              {restAmount > 0 && <div className="seg seg-item" style={{ width: `${(restAmount / scale) * 100}%` }}><span>more</span></div>}
+              {restAmount > 0 && <div className="seg seg-item" style={{ width: `${((restAmount * fit) / scale) * 100}%` }}><span>more</span></div>}
               {r.tax > 0 && <div className="seg seg-item seg-tax" style={{ width: `${(r.tax / scale) * 100}%` }}><span>tax</span></div>}
             </div>
             <div className="row-value">{m(r.total)}</div>

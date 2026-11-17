@@ -102,6 +102,7 @@ describe('cashPlan', () => {
 describe('time', () => {
   it.each([['14:05', 845], ['2:05 pm', 845], ['9am', 540], ['12am', 0], ['12:30 pm', 750], ['23.59', 1439]])(
     '%s -> %d', (s, m) => expect(parseClock(s)).toBe(m))
+  it('ignores the seconds a station clock shows', () => expect(parseClock('10:54:30')).toBe(654))
   it.each(['25:00', '13pm', '9:75', 'noonish', '14:05 pm'])('rejects %s', (s) => expect(parseClock(s)).toBeNull())
   it('counts minutes until', () => {
     expect(timeUntil(845, 930)).toMatchObject({ minutes: 85, hours: 1, restMinutes: 25, tomorrow: false })
@@ -175,6 +176,10 @@ describe('toReading: the model is an unreliable reader', () => {
     expect(read({ kind: 'discount', currency: 'USD', label: 'Jacket', price: '40', percentOff: 30 }))
       .toMatchObject({ kind: 'discount', currency: 'USD', price: '40', percentOff: '30', unsure: [] })
   })
+  it('works out the percent in code when a label says "was 16, now 11"', () => {
+    expect(read({ kind: 'discount', currency: 'USD', price: '16', percentOff: 0, salePrice: '11' }))
+      .toMatchObject({ kind: 'discount', price: '16', percentOff: '31.25', unsure: [] })
+  })
   it('marks a missing percent as unsure instead of dropping the whole read', () => {
     expect(read({ kind: 'discount', price: '40', targetTime: '30% off' }))
       .toMatchObject({ kind: 'discount', price: '40', percentOff: '', unsure: ['discount.percentOff'] })
@@ -205,6 +210,26 @@ describe('toReading: the model is an unreliable reader', () => {
   it('flags lines that do not add up to the printed total', () => {
     const r = read({ kind: 'total', printedTotal: '26.69', items: [{ label: 'Milk', amount: '3.49' }, { label: 'Eggs', amount: '5.10' }] })
     expect(r?.unsure).toEqual(['total.items'])
+  })
+  it('keeps a minus discount line, so the lines match the printed total', () => {
+    const r = read({ kind: 'total', printedTotal: '8,27', items: [
+      { label: 'Chleb', amount: '1,99' }, { label: 'Ser', amount: '3,29' }, { label: 'Poledw', amount: '4,99' }, { label: 'Rabat', amount: '-2,00' }] })
+    expect(r).toMatchObject({ kind: 'total', unsure: [] })
+    expect(r?.kind === 'total' && r.items.map((i) => i.amount)).toEqual(['1.99', '3.29', '4.99', '-2'])
+  })
+  it('drops a tax line when the receipt prints tax as already included', () => {
+    const r = read({ kind: 'total', printedTotal: '14,21', items: [
+      { label: 'Olijfolie', amount: '3,99' }, { label: 'Pompoenpit', amount: '1,99' }, { label: 'Pompoenpitten', amount: '1,99' },
+      { label: 'Biskuvi', amount: '2,49' }, { label: 'Brood', amount: '3,75' }, { label: 'BTW Bedrag', amount: '1,17' }] })
+    expect(r?.unsure).toEqual([])
+    expect(r?.kind === 'total' && r.items.length).toBe(5)
+  })
+  it('drops a "5 x 0,75" working-out line that a model listed as an extra item', () => {
+    const r = read({ kind: 'total', printedTotal: '14,21', items: [
+      { label: 'MIRAS OLIJFOLIE', amount: '3,99' }, { label: 'POMPOENPIT', amount: '1,99' }, { label: 'POMPOENPITTEN', amount: '1,99' },
+      { label: 'BISKUVI', amount: '2,49' }, { label: 'BROOD SIMIT', amount: '3,75' }, { label: '5 x 0,75', amount: '3,75' }] })
+    expect(r?.unsure).toEqual([])
+    expect(r?.kind === 'total' && r.items.length).toBe(5)
   })
   it('keeps a stated current time', () => {
     expect(read({ kind: 'time', label: 'Train', targetTime: '5:45 pm', nowTime: '4:10 pm' }))

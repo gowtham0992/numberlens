@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { getFirebase } from '../ai/firebase'
 import { preparePhoto, type Source } from '../ai/models'
 import { readForced } from '../ai/read'
-import { CASES } from './cases'
+import { CASES as ALL_CASES } from './cases'
+
+// ?eval runs everything; ?eval=R runs only the cases whose id starts with R (real photos), and so on.
+const only = new URLSearchParams(location.search).get('eval') ?? ''
+const CASES = ALL_CASES.filter((c) => !only || only.includes(c.id[0]))
 
 /**
  * Evaluation page (open the app with ?eval). Runs every case through the
@@ -29,7 +33,7 @@ export function Eval() {
         const wrong = c.check(reading)
         row = { id: c.id, where, pass: wrong.length === 0, wrong, ms: Math.round(performance.now() - started), raw }
       } catch (e) {
-        row = { id: c.id, where, pass: false, wrong: [`error: ${(e as Error).message.slice(0, 140)}`], ms: Math.round(performance.now() - started), raw: '' }
+        row = { id: c.id, where, pass: false, wrong: [`error: ${(e as Error).message.replace(/^.*generateContent: /, '').slice(0, 140)}`], ms: Math.round(performance.now() - started), raw: '' }
       }
       setRows((r) => [...r.filter((x) => !(x.id === row.id && x.where === where)), row])
       // The free tier allows 15 cloud requests a minute; stay under it.
@@ -47,8 +51,8 @@ export function Eval() {
     return ms.length ? `${(ms[Math.floor(ms.length / 2)] / 1000).toFixed(1)} s` : '-'
   }
   const summary = {
-    cloud: { text: score('cloud', 'T'), photo: score('cloud', 'P'), median: median('cloud') },
-    device: { text: score('device', 'T'), photo: score('device', 'P'), median: median('device') },
+    cloud: { text: score('cloud', 'T'), synthetic: score('cloud', 'P'), real: score('cloud', 'R'), median: median('cloud') },
+    device: { text: score('device', 'T'), synthetic: score('device', 'P'), real: score('device', 'R'), median: median('device') },
   }
 
   return (
