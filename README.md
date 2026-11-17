@@ -35,7 +35,12 @@ That is a deliberate trade: the pictures and the tested arithmetic are shared ra
 
 Android matters for more than the platform count. A phone is where receipts and price tags are, and on Android the on-device model can read a photo there. On the web, on-device reading is limited to a desktop.
 
-**Tested so far on Android:** the app builds, runs on a Pixel 10 Pro emulator, and read a typed sentence end to end. The emulator has no on-device model, so the SDK logged "on-device model is not available" and fell back to the cloud, as `PREFER_ON_DEVICE` should. **Not yet tested:** an on-device read on a real phone, photos, the camera, and the model download.
+**Tested so far on Android:**
+
+- On a Pixel 10 Pro emulator, which has no on-device model: a typed sentence was read end to end. The SDK logged "on-device model is not available" and fell back to the cloud, as `PREFER_ON_DEVICE` should.
+- On a real Pixel 11 Pro (Android 17): the phone reported its on-device model as available, `nano-v4-full` (Gemini Nano 4). The app started in private mode by itself, and a typed sentence was read with `ONLY_ON_DEVICE`; the SDK reported the answer as served on-device.
+
+**Not yet tested on Android:** reading a photo on-device, the camera viewfinder, sharing a photo from the gallery, the model download on a phone that does not have it yet, and a release build with Play Integrity.
 
 ## How it differs from asking a chatbot or a search engine
 

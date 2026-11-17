@@ -126,6 +126,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                // In debug builds, the interface's console goes to Logcat, so problems on a phone can be seen from a computer.
+                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                    if (BuildConfig.DEBUG) Log.d(TAG, "console: ${message.message().take(300)}")
+                    return true
+                }
+
                 // The live viewfinder asks for the camera.
                 override fun onPermissionRequest(request: PermissionRequest) {
                     if (PermissionRequest.RESOURCE_VIDEO_CAPTURE !in request.resources) { request.deny(); return }
@@ -177,6 +183,17 @@ class MainActivity : ComponentActivity() {
 
     /** A photo shared to the app from the gallery is handed to the interface as if it had just been taken. */
     private fun deliverSharedPhoto(intent: Intent?) {
+        // Debug builds only: `--es debugPhoto name.jpg` reads a test photo from the app's own files folder,
+        // so on-device photo reading can be exercised from a computer without tapping through the gallery.
+        if (BuildConfig.DEBUG) intent?.getStringExtra("debugPhoto")?.let { name ->
+            intent.removeExtra("debugPhoto")
+            val file = java.io.File(filesDir, java.io.File(name).name)
+            if (file.exists()) {
+                val data = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+                web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, \"image/jpeg\")", null)
+            }
+            return
+        }
         if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("image/") != true) return
         @Suppress("DEPRECATION")
         val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
@@ -252,6 +269,7 @@ class MainActivity : ComponentActivity() {
                 val name = if (status == OnDeviceModelStatus.AVAILABLE) {
                     runCatching { model("only_on_device", DEFAULT_CLOUD_MODEL).onDeviceExtension?.getModelName() }.getOrNull()
                 } else null
+                Log.i(TAG, "on-device status=${statusName(status)} option=$modelOption model=$name")
                 settle(id, JSONObject().put("status", statusName(status)).put("model", name ?: JSONObject.NULL))
             }
         }
@@ -292,9 +310,11 @@ class MainActivity : ComponentActivity() {
                     val prompt = request.getString("prompt")
                     val image = request.optString("imageBase64").takeIf { it.isNotBlank() && it != "null" }
 
+                    Log.i(TAG, "read asked mode=$modeName image=${image != null} promptChars=${prompt.length}")
                     // An on-device-only read is a privacy promise. If the phone cannot keep it, say so
                     // before anything is attempted, so nothing can leave by a fallback.
                     if (modeName == "only_on_device" && deviceStatus() != OnDeviceModelStatus.AVAILABLE) {
+                        Log.w(TAG, "on-device required but not available; nothing sent")
                         settle(id, reply.put("ok", false).put("error", "device_missing"))
                         return@launch
                     }
@@ -309,6 +329,7 @@ class MainActivity : ComponentActivity() {
                         text(prompt)
                     })
                     val onDevice = response.inferenceSource == InferenceSource.ON_DEVICE
+                    Log.i(TAG, "read mode=$modeName image=${bitmap != null} served=${if (onDevice) "device" else "cloud"} chars=${response.text.orEmpty().length}")
                     reply.put("ok", true).put("text", response.text.orEmpty()).put("source", if (onDevice) "device" else "cloud")
                 } catch (e: FirebaseAIOnDeviceNotAvailableException) {
                     reply.put("ok", false).put("error", "device_missing")

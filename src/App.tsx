@@ -59,6 +59,8 @@ export default function App() {
   const [counting, setCounting] = useState(false)
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 900px)').matches)
   const countRun = useRef(0)
+  /** settles once the device's ability to read by itself is known */
+  const [statusKnown] = useState(deferred)
   const lastPhotoBytes = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const stageRef = useRef<HTMLElement>(null)
@@ -70,6 +72,7 @@ export default function App() {
       setDevice(status)
       // Private by default wherever the device can actually do the reading itself.
       setKeepOnDevice(status === 'available')
+      statusKnown.resolve()
     })
   }, [])
 
@@ -283,7 +286,11 @@ export default function App() {
   // A photo shared to the Android app from the gallery is read as if it had just been taken.
   const photoHandler = useRef(onPhoto)
   useEffect(() => { photoHandler.current = onPhoto })
-  useEffect(() => onSharedPhoto((photo) => void photoHandler.current(photo)), [])
+  useEffect(() => onSharedPhoto((photo) => {
+    // A photo can arrive the moment the app opens. Wait until the app knows whether this device can
+    // read by itself; otherwise a private photo would be offered to the cloud by mistake.
+    void statusKnown.promise.then(() => new Promise((r) => setTimeout(r, 60))).then(() => photoHandler.current(photo)).catch((e) => console.error('shared photo failed', e))
+  }), [])
 
   const busy = read.s === 'reading'
   const canRead = firebaseConfigured && !busy
@@ -576,6 +583,13 @@ function Camera({ open, onClose, onPhoto, onChoose }: { open: boolean; onClose: 
       </div>
     </Modal>
   )
+}
+
+/** A promise that something else settles later. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = () => {}
+  const promise = new Promise<void>((r) => { resolve = r })
+  return { promise, resolve }
 }
 
 function capitalise(s: string) {
