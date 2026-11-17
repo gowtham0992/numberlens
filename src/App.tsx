@@ -74,7 +74,7 @@ export default function App() {
       setKeepOnDevice(status === 'available')
       statusKnown.resolve()
     })
-  }, [])
+  }, [statusKnown])
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 900px)')
@@ -290,7 +290,7 @@ export default function App() {
     // A photo can arrive the moment the app opens. Wait until the app knows whether this device can
     // read by itself; otherwise a private photo would be offered to the cloud by mistake.
     void statusKnown.promise.then(() => new Promise((r) => setTimeout(r, 60))).then(() => photoHandler.current(photo)).catch((e) => console.error('shared photo failed', e))
-  }), [])
+  }), [statusKnown])
 
   const busy = read.s === 'reading'
   const canRead = firebaseConfigured && !busy
