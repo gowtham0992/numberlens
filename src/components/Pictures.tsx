@@ -1,126 +1,146 @@
-import { formatClock, formatMoney, type AnchorMatch, type Piece } from '../engine/engine'
+import { formatClock, formatMoney, type AnchorMatch, type Piece, type Ymd } from '../engine/engine'
 import type { Answer } from '../lib/draft'
 
 /**
- * Number pictures. Each one shows a quantity as a length, an area or a
- * count, so the answer can be seen without reading a single digit. Digits
- * appear only as labels next to the shape they belong to.
+ * Number pictures. Each answer is drawn as something that can be counted or
+ * compared by eye: tiles, packs, notes and coins, a clock, a calendar.
+ * Digits appear only as labels on the thing they belong to.
  *
  * Every figure carries the full answer as its accessible name, and its
- * insides are hidden from screen readers, so nobody gets "bar, bar, 28".
+ * insides are hidden from screen readers, so nobody gets "tile, tile, 28".
+ * Meaning never rests on colour alone: what is gone is striped, and a
+ * warning has a word next to it.
  */
-
-export function Picture({ answer, currency, spoken }: { answer: Answer; currency: string; spoken: string }) {
-  const m = (c: number) => formatMoney(c, currency)
-  switch (answer.kind) {
-    case 'discount': return <DiscountBar answer={answer} m={m} spoken={spoken} />
-    case 'compare': return answer.r.comparable ? <CompareBars answer={answer} m={m} spoken={spoken} /> : null
-    case 'total': return <TotalBars answer={answer} m={m} spoken={spoken} />
-    case 'time': return <HourPies answer={answer} spoken={spoken} />
-    case 'bill': return <BillDays answer={answer} m={m} spoken={spoken} />
-  }
-}
 
 type Money = (cents: number) => string
 
-function DiscountBar({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'discount' }>; m: Money; spoken: string }) {
+export function Picture({ answer, currency, spoken }: { answer: Answer; currency: string; spoken: string }) {
+  const m: Money = (c) => formatMoney(c, currency)
+  switch (answer.kind) {
+    case 'discount': return <Tiles answer={answer} m={m} spoken={spoken} />
+    case 'compare': return answer.r.comparable ? <Packs answer={answer} m={m} spoken={spoken} /> : null
+    case 'total': return <Tray answer={answer} m={m} spoken={spoken} />
+    case 'time': return <Clock answer={answer} spoken={spoken} />
+    case 'bill': return <Calendar answer={answer} m={m} spoken={spoken} />
+  }
+}
+
+// ---------- sale price: ten tiles, some torn off ----------
+
+function Tiles({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'discount' }>; m: Money; spoken: string }) {
   const { r } = answer
-  const pay = Math.max(r.payShare * 100, 0)
+  const paid = r.payShare * 10
   return (
     <figure className="pic" role="img" aria-label={spoken}>
       <div aria-hidden="true">
-        <div className="pic-caption">The whole bar is the full price, {m(r.price)}</div>
-        <div className="bar">
-          <div className="seg seg-solid" style={{ width: `${pay}%` }} />
-          <div className="seg seg-ghost" style={{ width: `${100 - pay}%` }} />
+        <p className="pic-caption">Ten tiles make the full price, {m(r.price)}. The striped ones are taken off.</p>
+        <div className="tiles">
+          {Array.from({ length: 10 }, (_, i) => {
+            const kept = Math.min(1, Math.max(0, paid - i))
+            return <span className="tile" key={i}><span className="tile-kept" style={{ width: `${kept * 100}%` }} /></span>
+          })}
         </div>
-        <div className="bar-legend">
-          <div><span className="swatch swatch-solid" />You pay<strong>{m(r.pay)}</strong></div>
-          <div className="legend-right"><span className="swatch swatch-ghost" />You save<strong>{m(r.save)}</strong></div>
+        <div className="split">
+          <div><span className="key key-go" />You pay<strong>{m(r.pay)}</strong></div>
+          <div className="split-end"><span className="key key-gone" />You save<strong>{m(r.save)}</strong></div>
         </div>
       </div>
     </figure>
   )
 }
 
-function CompareBars({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'compare' }>; m: Money; spoken: string }) {
+// ---------- which is cheaper: the same amount, built from each pack ----------
+
+function Packs({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'compare' }>; m: Money; spoken: string }) {
   const { a, b, r } = answer
-  const max = Math.max(...r.costForSame) || 1
-  const rows = [
-    { label: a, v: r.costForSame[0], win: r.cheaper === 'a' },
-    { label: b, v: r.costForSame[1], win: r.cheaper === 'b' },
+  const sides = [
+    { label: a, n: r.packs[0], size: r.sizes[0], cost: r.costForSame[0], win: r.cheaper === 'a' },
+    { label: b, n: r.packs[1], size: r.sizes[1], cost: r.costForSame[1], win: r.cheaper === 'b' },
   ]
   return (
     <figure className="pic" role="img" aria-label={spoken}>
       <div aria-hidden="true">
-        <div className="pic-caption">What it costs to get {r.sameLabel} each way. The shorter bar is cheaper.</div>
-        <div className="rows">
-          {rows.map(({ label, v, win }, i) => (
-            <div className="row" key={i}>
-              <div className="row-label">{label}{win && <span className="tag">cheaper</span>}</div>
-              <div className="bar bar-open">
-                <div className={`seg ${r.cheaper === 'same' || win ? 'seg-solid' : 'seg-warn'}`} style={{ width: `${(v / max) * 100}%` }} />
+        <p className="pic-caption">Both sides are the same amount: {r.sameLabel}.</p>
+        <div className="shelves">
+          {sides.map((s, i) => {
+            const whole = Math.floor(s.n + 1e-9)
+            const part = s.n - whole
+            return (
+              <div className={`shelf${s.win ? ' shelf-win' : ''}`} key={i}>
+                <div className="shelf-name">{s.label}{s.win && <span className="badge">cheaper</span>}</div>
+                <div className="packs">
+                  {s.n > 6 ? (
+                    <><span className="pack">{s.size}</span><span className="pack-times">× {Math.round(s.n * 10) / 10}</span></>
+                  ) : (
+                    <>
+                      {Array.from({ length: whole }, (_, k) => <span className="pack" key={k}>{s.size}</span>)}
+                      {part > 0.01 && <span className="pack pack-part" style={{ ['--part' as string]: `${part * 100}%` }}>part</span>}
+                    </>
+                  )}
+                </div>
+                <div className="shelf-cost">{m(s.cost)}</div>
               </div>
-              <div className="row-value">{m(v)}</div>
-            </div>
-          ))}
+            )
+          })}
         </div>
+        {r.cheaper !== 'same' && (
+          <p className="saving"><span className="coin coin-lg">{m(r.saving)}</span>stays in your pocket with the cheaper one</p>
+        )}
       </div>
     </figure>
   )
 }
 
-function TotalBars({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'total' }>; m: Money; spoken: string }) {
+// ---------- do I have enough: the basket, and the cash to hand over ----------
+
+function Tray({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'total' }>; m: Money; spoken: string }) {
   const { items, r, cash } = answer
   const scale = Math.max(r.total, r.have ?? 0) || 1
-  // Discount lines (minus amounts) are already taken off the total; only real items are drawn as blocks,
+  // Discount lines (minus amounts) are already taken off the total; only real items are drawn,
   // shrunk to fit so the bar's length is still the true total.
   const bought = items.filter((i) => i.amount > 0)
   const fit = (r.total - r.tax) / (bought.reduce((s, i) => s + i.amount, 0) || 1)
-  const shown = bought.slice(0, 8)
-  const restAmount = bought.slice(8).reduce((s, i) => s + i.amount, 0)
+  const shown = bought.slice(0, 7)
+  const rest = bought.slice(7)
+  const restAmount = rest.reduce((s, i) => s + i.amount, 0)
+  const off = items.filter((i) => i.amount < 0).reduce((s, i) => s - i.amount, 0)
   return (
     <figure className="pic" role="img" aria-label={spoken}>
       <div aria-hidden="true">
-        <div className="rows">
-          <div className="row">
-            <div className="row-label">It costs</div>
-            <div className="bar bar-open">
-              {shown.map((it, i) => (
-                <div className="seg seg-item" key={i} style={{ width: `${((it.amount * fit) / scale) * 100}%` }}><span>{it.label}</span></div>
-              ))}
-              {restAmount > 0 && <div className="seg seg-item" style={{ width: `${((restAmount * fit) / scale) * 100}%` }}><span>more</span></div>}
-              {r.tax > 0 && <div className="seg seg-item seg-tax" style={{ width: `${(r.tax / scale) * 100}%` }}><span>tax</span></div>}
+        <div className="lanes">
+          <div className="lane">
+            <span className="lane-name">It costs</span>
+            <div className="lane-bar">
+              {shown.map((it, i) => <span className={`chunk chunk-${i % 2}`} key={i} style={{ width: `${((it.amount * fit) / scale) * 100}%` }} />)}
+              {restAmount > 0 && <span className="chunk chunk-0" style={{ width: `${((restAmount * fit) / scale) * 100}%` }} />}
+              {r.tax > 0 && <span className="chunk chunk-tax" style={{ width: `${(r.tax / scale) * 100}%` }} />}
             </div>
-            <div className="row-value">{m(r.total)}</div>
+            <span className="lane-value">{m(r.total)}</span>
           </div>
           {r.have !== undefined && (
-            <div className="row">
-              <div className="row-label">You have</div>
-              <div className="bar bar-open">
-                <div className={`seg ${r.enough ? 'seg-solid' : 'seg-warn'}`} style={{ width: `${(r.have / scale) * 100}%` }} />
-              </div>
-              <div className="row-value">{m(r.have)}</div>
+            <div className="lane">
+              <span className="lane-name">You have</span>
+              <div className="lane-bar"><span className={`chunk ${r.enough ? 'chunk-go' : 'chunk-short'}`} style={{ width: `${(r.have / scale) * 100}%` }} /></div>
+              <span className="lane-value">{m(r.have)}</span>
             </div>
           )}
         </div>
-        {r.have !== undefined && (
-          <div className="pic-caption pic-caption-after">
-            {r.enough ? 'Your bar is at least as long, so you have enough.' : 'Your bar is shorter, so it is not enough yet.'}
-          </div>
-        )}
+        <ul className="receipt">
+          {shown.map((it, i) => <li key={i}><span>{it.label}</span><span>{m(it.amount)}</span></li>)}
+          {rest.length > 0 && <li><span>{rest.length} more</span><span>{m(restAmount)}</span></li>}
+          {off > 0 && <li><span>Discounts</span><span>−{m(off)}</span></li>}
+          {r.tax > 0 && <li><span>Tax</span><span>{m(r.tax)}</span></li>}
+        </ul>
         {cash && (
-          <div className="cash">
-            <div className="cash-col">
-              <div className="pic-caption">One way to pay in cash: hand over</div>
+          <div className="wallet">
+            <div>
+              <p className="pic-caption">One way to pay in cash. Hand over:</p>
               <Pieces pieces={cash.give} m={m} />
             </div>
-            {cash.back.length > 0 && (
-              <div className="cash-col">
-                <div className="pic-caption">You should get back about {m(cash.backTotal)}</div>
-                <Pieces pieces={cash.back} m={m} />
-              </div>
-            )}
+            <div>
+              <p className="pic-caption">{cash.back.length ? `You should get back about ${m(cash.backTotal)}:` : 'That is the exact amount. Nothing comes back.'}</p>
+              <Pieces pieces={cash.back} m={m} />
+            </div>
           </div>
         )}
       </div>
@@ -129,7 +149,7 @@ function TotalBars({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'tot
 }
 
 function Pieces({ pieces, m }: { pieces: Piece[]; m: Money }) {
-  const shown = pieces.slice(0, 12)
+  const shown = pieces.slice(0, 10)
   return (
     <div className="pieces">
       {shown.map((p, i) => <span key={i} className={p.note ? 'note' : 'coin'}>{m(p.value)}</span>)}
@@ -138,16 +158,33 @@ function Pieces({ pieces, m }: { pieces: Piece[]; m: Money }) {
   )
 }
 
-function HourPies({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; spoken: string }) {
+// ---------- how long until: a clock face, and one circle per hour ----------
+
+function Clock({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; spoken: string }) {
   const { now, target, r } = answer
-  // When the time has just gone by, draw how long ago, not the wait until tomorrow.
+  // When the time has just gone by, draw how long ago, not the wait until it comes round again.
   const missed = r.missedBy !== undefined
+  const from = missed ? target : now
+  const to = missed ? now : target
   const span = missed ? r.missedBy! : r.minutes
-  // One circle is one hour, filled the way a kitchen timer runs down.
-  // Whole hours are whole circles, so the wait can be counted, not read.
   const hours = Math.floor(span / 60)
   const rest = span % 60
   const circles = hours + (rest > 0 ? 1 : 0)
+
+  // The clock face shows where the hour hand is at each end, and shades the sweep between them.
+  const C = 110, R = 92
+  const angle = (mins: number) => ((mins % 720) / 720) * 360
+  const pt = (deg: number, rad: number): [number, number] => {
+    const t = ((deg - 90) * Math.PI) / 180
+    return [C + rad * Math.cos(t), C + rad * Math.sin(t)]
+  }
+  const onFace = span > 0 && span < 720
+  const a0 = angle(from)
+  const sweep = (span / 720) * 360
+  const [x0, y0] = pt(a0, R)
+  const [x1, y1] = pt(a0 + sweep, R)
+  const [hx0, hy0] = pt(a0, R - 30)
+  const [hx1, hy1] = pt(a0 + sweep, R - 30)
   const pie = (minutes: number) => {
     if (minutes >= 60) return <circle cx="24" cy="24" r="20" className="pie-fill" />
     const t = (minutes / 60) * 2 * Math.PI
@@ -155,89 +192,154 @@ function HourPies({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }
   }
   return (
     <figure className={`pic${missed ? ' pic-warn' : ''}`} role="img" aria-label={spoken}>
-      <div aria-hidden="true">
-        <div className="pic-caption">One full circle is one hour.{missed ? ' This is how long ago it was.' : ''}</div>
-        {circles > 8 ? (
-          <p className="pic-plain">{hours} hours is a long wait: more than {hours >= 24 ? 'a day' : 'half a day'}.</p>
-        ) : (
-          <div className="pies">
-            {Array.from({ length: circles }, (_, i) => {
-              const minutes = i < hours ? 60 : rest
-              return (
-                <div className="pie" key={i}>
-                  <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" className="pie-face" />{pie(minutes)}</svg>
-                  <span>{minutes === 60 ? '1 hour' : `${minutes} min`}</span>
-                </div>
-              )
+      <div aria-hidden="true" className="clock-wrap">
+        {onFace && (
+          <svg viewBox="0 0 220 220" className="clock">
+            <circle cx={C} cy={C} r={R + 10} className="clock-rim" />
+            <path d={`M ${C} ${C} L ${x0} ${y0} A ${R} ${R} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1} Z`} className="clock-sweep" />
+            {Array.from({ length: 12 }, (_, i) => {
+              const [tx, ty] = pt(i * 30, R - 16)
+              return <text key={i} x={tx} y={ty} className="clock-num">{i === 0 ? 12 : i}</text>
             })}
-          </div>
+            <line x1={C} y1={C} x2={hx0} y2={hy0} className="hand hand-from" />
+            <line x1={C} y1={C} x2={hx1} y2={hy1} className="hand hand-to" />
+            <circle cx={C} cy={C} r="5" className="clock-pin" />
+          </svg>
         )}
-        <div className="span">
-          <div><span className="span-k">{missed ? 'It was at' : 'Now'}</span><strong>{formatClock(missed ? target : now)}</strong></div>
-          <div className="span-line" />
-          <div className="span-end"><span className="span-k">{missed ? 'Now' : r.tomorrow ? 'Tomorrow' : 'Then'}</span><strong>{formatClock(missed ? now : target)}</strong></div>
+        <div className="clock-side">
+          <ul className="clock-key">
+            <li><span className="key key-ink" />{missed ? 'It was at' : 'Now'} <strong>{formatClock(from)}</strong></li>
+            <li><span className="key key-go" />{missed ? 'Now' : r.tomorrow ? 'Tomorrow at' : 'Then'} <strong>{formatClock(to)}</strong></li>
+            {onFace && <li><span className="key key-sweep" />The shaded slice is {missed ? 'the time since' : 'your wait'}</li>}
+          </ul>
+          {circles > 0 && circles <= 6 && (
+            <>
+              <p className="pic-caption">One full circle is one hour.</p>
+              <div className="pies">
+                {Array.from({ length: circles }, (_, i) => {
+                  const minutes = i < hours ? 60 : rest
+                  return (
+                    <div className="pie" key={i}>
+                      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" className="pie-face" />{pie(minutes)}</svg>
+                      <span>{minutes === 60 ? '1 hour' : `${minutes} min`}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+          {circles > 6 && <p className="pic-plain">{hours} hours is a long wait: more than {hours >= 12 ? 'half a day' : 'a quarter of a day'}.</p>}
         </div>
       </div>
     </figure>
   )
 }
 
-function BillDays({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'bill' }>; m: Money; spoken: string }) {
-  const { days, amount, usual } = answer
+// ---------- a bill to pay: a calendar from today to the due day ----------
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const DAY = 86_400_000
+
+function Calendar({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'bill' }>; m: Money; spoken: string }) {
+  const { days, due, amount, usual } = answer
   const late = days < 0
-  const count = Math.abs(days)
-  const max = usual !== undefined ? Math.max(amount, usual) : 0
+  const utc = (d: Ymd) => Date.UTC(d.y, d.m - 1, d.d)
+  const dueT = utc(due)
+  const todayT = dueT - days * DAY
+  const first = Math.min(todayT, dueT)
+  const last = Math.max(todayT, dueT)
+  // Start on the Monday of the first week and end on the Sunday of the last, so the week rhythm shows.
+  const start = first - ((new Date(first).getUTCDay() + 6) % 7) * DAY
+  const cells = (Math.floor((last - start) / DAY / 7) + 1) * 7
+  const fits = Math.abs(days) <= 41
   return (
     <figure className={`pic${late ? ' pic-warn' : ''}`} role="img" aria-label={spoken}>
       <div aria-hidden="true">
-        {count === 0 ? (
-          <p className="pic-plain">It is due today.</p>
-        ) : count > 42 ? (
-          <p className="pic-plain">{late ? 'It is more than six weeks late.' : 'It is more than six weeks away.'}</p>
-        ) : (
+        {fits ? (
           <>
-            <div className="pic-caption">
-              {late ? 'One square is one day it is late. ' : 'One square is one day you have left. '}A row is a week.
-            </div>
-            <div className={`days${late ? ' days-late' : ''}`}>
-              {Array.from({ length: count }, (_, i) => <span key={i} className="day" />)}
-              <span className="day day-due">{late ? 'now' : 'due'}</span>
+            <p className="pic-caption">{late ? 'Each filled day is a day it is late.' : days === 0 ? 'It is due today.' : 'Each filled day is a day you have left.'}</p>
+            <div className="cal">
+              {WEEKDAYS.map((w) => <span className="cal-head" key={w}>{w}</span>)}
+              {Array.from({ length: cells }, (_, i) => {
+                const t = start + i * DAY
+                const isToday = t === todayT, isDue = t === dueT
+                const cls = [
+                  'cal-day', t < first || t > last ? 'cal-out' : '', (t > first && t < last) || (isToday && !isDue) ? 'cal-in' : '',
+                  isDue ? 'cal-due' : '', isToday ? 'cal-today' : '', i % 7 >= 5 ? 'cal-weekend' : '',
+                ].filter(Boolean).join(' ')
+                return (
+                  <span className={cls} key={i}>
+                    <b>{new Date(t).getUTCDate()}</b>
+                    {isDue && isToday ? <i>due today</i> : isDue ? <i>due</i> : isToday ? <i>today</i> : null}
+                  </span>
+                )
+              })}
             </div>
           </>
+        ) : (
+          <p className="pic-plain">{late ? 'It is more than six weeks late.' : 'It is more than six weeks away.'}</p>
         )}
-        {usual !== undefined && (
-          <div className="rows rows-usual">
-            <div className="row">
-              <div className="row-label">This bill</div>
-              <div className="bar bar-open"><div className={`seg ${amount > usual * 1.05 ? 'seg-warn' : 'seg-solid'}`} style={{ width: `${(amount / max) * 100}%` }} /></div>
-              <div className="row-value">{m(amount)}</div>
-            </div>
-            <div className="row">
-              <div className="row-label">Usual</div>
-              <div className="bar bar-open"><div className="seg seg-ink" style={{ width: `${(usual / max) * 100}%` }} /></div>
-              <div className="row-value">{m(usual)}</div>
-            </div>
-          </div>
-        )}
+        {usual !== undefined && <Thermometer amount={amount} usual={usual} m={m} />}
       </div>
     </figure>
   )
 }
 
-/** "About 2 and a half hours of your work", drawn as two and a half blocks. */
-export function Yardstick({ match, amount }: { match: AnchorMatch; amount: string }) {
+/** This bill against the usual one: a track with a mark where "usual" is. */
+function Thermometer({ amount, usual, m }: { amount: number; usual: number; m: Money }) {
+  const max = Math.max(amount, usual) * 1.08
+  const over = amount > usual * 1.05
+  return (
+    <div className="thermo">
+      <p className="pic-caption">This bill against what you usually pay.</p>
+      <div className="thermo-track">
+        <span className="thermo-fill" style={{ width: `${(Math.min(amount, usual) / max) * 100}%` }} />
+        {over && <span className="thermo-over" style={{ left: `${(usual / max) * 100}%`, width: `${((amount - usual) / max) * 100}%` }} />}
+        <span className="thermo-mark" style={{ left: `${(usual / max) * 100}%` }} />
+      </div>
+      <div className="thermo-legend">
+        <span><span className="key key-mark" />Usual <strong>{m(usual)}</strong></span>
+        <span><span className={`key ${over ? 'key-short' : 'key-go'}`} />This bill{over ? ', over' : ''} <strong>{m(amount)}</strong></span>
+      </div>
+    </div>
+  )
+}
+
+// ---------- yardsticks: the amount as things the person already knows ----------
+
+const ICONS: Record<string, string> = {
+  // a cup
+  drink: 'M10 14h20v10a10 10 0 01-20 0zM30 16h3a4 4 0 010 8h-3M14 8c0-2 2-2 2-4M20 8c0-2 2-2 2-4M26 8c0-2 2-2 2-4',
+  // a clock: an hour of work
+  hour: 'M20 6a14 14 0 100 28 14 14 0 000-28zM20 12v8l6 4',
+  // a shopping bag
+  shop: 'M9 14h22l-2 20H11zM15 14v-3a5 5 0 0110 0v3',
+}
+
+/** "About 2 and a half hours of your work", drawn as two and a half clocks. */
+export function Yardstick({ match, amount, onEdit }: { match: AnchorMatch; amount: string; onEdit: () => void }) {
   const n = match.friendly
   const whole = Math.floor(n)
   const part = n - whole
+  const path = ICONS[match.anchor.id] ?? ICONS.shop
+  const icon = (share: number, key: number) => (
+    <span className="yard-icon" key={key}>
+      <svg viewBox="0 0 40 40" className="yard-ghost"><path d={path} /></svg>
+      <svg viewBox="0 0 40 40" className="yard-full" style={{ clipPath: `inset(0 ${(1 - share) * 100}% 0 0)` }}><path d={path} /></svg>
+    </span>
+  )
   return (
     <div className="yard">
-      <p className="yard-text"><span className="yard-amount">{amount}</span> is {match.phrase}</p>
-      {n <= 12 && (
-        <div className="yard-blocks" aria-hidden="true">
-          {Array.from({ length: whole }, (_, i) => <span className="block" key={i} />)}
-          {part > 0 && <span className="block block-part" style={{ ['--part' as string]: `${part * 100}%` }} />}
-        </div>
-      )}
+      <div className="yard-main">
+        <p className="yard-text"><strong>{amount}</strong> is {match.phrase}</p>
+        {n <= 12 && (
+          <div className="yard-icons" aria-hidden="true">
+            {Array.from({ length: whole }, (_, i) => icon(1, i))}
+            {part > 0 && icon(part, whole)}
+          </div>
+        )}
+      </div>
+      <button type="button" className="text-btn" onClick={onEdit}>Change my yardsticks</button>
     </div>
   )
 }

@@ -85,6 +85,12 @@ export interface DiscountResult {
   payShare: number
 }
 
+/** "Was 30,000, now 10,000": exact, with no percentage in between to round. */
+export function discountTo(price: Cents, now: Cents): DiscountResult {
+  const pay = Math.min(Math.max(now, 0), price)
+  return { price, save: price - pay, pay, payShare: price === 0 ? 0 : pay / price }
+}
+
 export function discount(price: Cents, percentOff: number): DiscountResult {
   const pct = clamp(percentOff, 0, 100)
   const save = Math.round((price * pct) / 100)
@@ -128,6 +134,10 @@ export interface CompareResult {
   costForSame: [Cents, Cents]
   /** the shared amount in the bigger pack's own words, e.g. "1 kg" or "3 items" */
   sameLabel: string
+  /** how many of each option it takes to reach that amount, e.g. [2, 1] for 500 g against 1 kg */
+  packs: [number, number]
+  /** each option's own size, e.g. ["500 g", "1 kg"] */
+  sizes: [string, string]
   cheaper: 'a' | 'b' | 'same'
   /** what you save by picking the cheaper one, for that same amount */
   saving: Cents
@@ -137,7 +147,7 @@ export interface CompareResult {
 
 export function compare(a: Offer, b: Offer): CompareResult {
   const none = (reason: 'units' | 'numbers'): CompareResult =>
-    ({ comparable: false, reason, costForSame: [a.price, b.price], sameLabel: '', cheaper: 'same', saving: 0, extraShare: 0 })
+    ({ comparable: false, reason, costForSame: [a.price, b.price], sameLabel: '', packs: [1, 1], sizes: ['', ''], cheaper: 'same', saving: 0, extraShare: 0 })
   if (!(a.price > 0) || !(b.price > 0) || !(a.quantity > 0) || !(b.quantity > 0)) return none('numbers')
   const ua = normaliseUnit(a.unit)
   const ub = normaliseUnit(b.unit)
@@ -152,15 +162,25 @@ export function compare(a: Offer, b: Offer): CompareResult {
   const extraShare = Math.abs(ca - cb) / low
   // Under 1% apart is not worth a decision.
   const cheaper = extraShare < 0.01 ? 'same' : ca < cb ? 'a' : 'b'
-  const unitWord = normaliseUnit(bigger.unit).base === 'item' ? (bigger.quantity === 1 ? 'item' : 'items') : bigger.unit.trim()
+  const word = (o: Offer) => (normaliseUnit(o.unit).base === 'item' ? (o.quantity === 1 ? 'item' : 'items') : o.unit.trim())
+  const unitWord = word(bigger)
   return {
     comparable: true,
+    packs: [same / qa, same / qb],
+    sizes: [`${trimNumber(a.quantity)} ${word(a)}`, `${trimNumber(b.quantity)} ${word(b)}`],
     costForSame: [ca, cb],
     sameLabel: `${trimNumber(bigger.quantity)} ${unitWord}`,
     cheaper,
     saving: cheaper === 'same' ? 0 : Math.abs(ca - cb),
     extraShare: cheaper === 'same' ? 0 : extraShare,
   }
+}
+
+/** "500", "1,000", "0.75" -> a positive number, or null. Used for quantities. */
+export function parseCount(input: string): number | null {
+  const t = input.trim()
+  const n = Number(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? n : null
 }
 
 export function trimNumber(n: number): string {
@@ -213,35 +233,45 @@ export function cashKnown(currency: string): boolean {
 }
 
 /**
- * One simple way to pay in cash: the fewest notes that cover the total,
- * and the change to expect. Returns null for currencies we have no table for.
+ * One simple way to pay in cash: a few notes that cover the total, and the
+ * change to expect. Returns null for currencies we have no table for.
+ *
+ * The amount is first rounded to the smallest coin in use, the way a till
+ * does where there are no 1-cent coins: 10.02 in Canada is paid as 10.00.
  */
 export function cashPlan(amount: Cents, currency: string): CashPlan | null {
   const table = CASH[currency]
   if (!table || amount <= 0) return null
   const notes = table.notes
+  const all = [...notes, ...table.coins]
+  const smallest = all[all.length - 1]
   const smallestNote = notes[notes.length - 1]
-  // Try "take k notes greedily, then top up with one note that covers the rest".
+  const due = Math.max(smallest, Math.round(amount / smallest) * smallest)
+
+  // Big totals: take whole largest notes first, so the search below stays small at any size.
+  const largest = notes[0]
+  const bulk = Math.max(0, Math.floor(due / largest) - 1)
+  const start = Array<number>(bulk).fill(largest)
+
+  // Then try "take k more notes greedily, and top up with one note that covers the rest".
+  // Prefer at most three notes; among those the least overpaid, then the fewest.
+  // So 26.69 is a twenty and a ten, not a fifty.
   let best: number[] | null = null
-  const taken: number[] = []
-  let rest = amount
-  // Prefer handing over at most three notes; among those, the least overpaid,
-  // then the fewest notes. So 26.69 is a twenty and a ten, not a fifty.
   const rank = (give: number[]) => {
-    const over = give.reduce((x, y) => x + y, 0) - amount
+    const over = give.reduce((x, y) => x + y, 0) - due
     return [give.length <= 3 ? 0 : 1, give.length <= 3 ? over : give.length, give.length, over]
   }
   const consider = (give: number[]) => {
-    if (give.reduce((x, y) => x + y, 0) < amount) return
+    if (give.reduce((x, y) => x + y, 0) < due) return
     if (!best) { best = give; return }
-    const a = rank(give), b = rank(best)
-    for (let i = 0; i < a.length; i++) {
-      if (a[i] !== b[i]) { if (a[i] < b[i]) best = give; return }
-    }
+    const x = rank(give), y = rank(best)
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) { if (x[i] < y[i]) best = give; return }
   }
-  for (let guard = 0; guard < 40; guard++) {
-    const cover = [...notes].reverse().find((n) => n >= rest)
+  const taken = [...start]
+  let rest = due - bulk * largest
+  for (let guard = 0; guard < 60; guard++) {
     if (rest <= 0) { consider([...taken]); break }
+    const cover = [...notes].reverse().find((n) => n >= rest)
     if (cover) consider([...taken, cover])
     const next = notes.find((n) => n <= rest)
     if (!next) break
@@ -250,10 +280,7 @@ export function cashPlan(amount: Cents, currency: string): CashPlan | null {
   }
   if (!best) return null
   const give = (best as number[]).sort((x, y) => y - x)
-  const all = [...notes, ...table.coins]
-  const smallest = all[all.length - 1]
-  let change = give.reduce((x, y) => x + y, 0) - amount
-  change = Math.round(change / smallest) * smallest
+  let change = give.reduce((x, y) => x + y, 0) - due
   const backTotal = change
   const back: Piece[] = []
   for (const d of all) {
@@ -296,11 +323,13 @@ const JUST_MISSED = 180
 
 export function timeUntil(now: number, target: number): TimeResult {
   const tomorrow = target < now
-  const minutes = tomorrow ? target + 1440 - now : target - now
+  const minutes = (target - now + 1440) % 1440
+  // How long ago the time last came round, on a 24-hour circle, so that
+  // 11:55 pm seen at 12:10 am counts as 15 minutes ago.
   const since = (now - target + 1440) % 1440
   return {
     minutes, hours: Math.floor(minutes / 60), restMinutes: minutes % 60, tomorrow,
-    ...(tomorrow && since <= JUST_MISSED ? { missedBy: since } : {}),
+    ...(since > 0 && since <= JUST_MISSED ? { missedBy: since } : {}),
   }
 }
 
@@ -371,9 +400,10 @@ export function parseDate(input: string, today: Ymd): Ymd | null {
     const mi = MONTHS.indexOf(pick.mon.slice(0, 3))
     if (mi === -1) return null
     if (pick.y) return validYmd(+pick.y, mi + 1, pick.d)
-    // No year printed: take the next time that date comes round.
+    // No year printed: this year, unless that was more than half a year ago (then it means next year).
+    // A bill dated "10 Oct" seen in mid-November is overdue, not due next October.
     const thisYear = validYmd(today.y, mi + 1, pick.d)
-    if (thisYear && daysBetween(today, thisYear) >= -31) return thisYear
+    if (thisYear && daysBetween(today, thisYear) >= -183) return thisYear
     return validYmd(today.y + 1, mi + 1, pick.d)
   }
   m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
@@ -452,6 +482,9 @@ export function bestAnchor(amount: Cents, anchors: Anchor[]): AnchorMatch | null
 
 /** A plain-words version of a share, e.g. 0.25 -> "a quarter". */
 export function shareWords(share: number): string {
+  // Below a tenth there is no everyday fraction word, so do not pretend there is one.
+  if (share < 0.075) return 'only a little'
+  if (share > 0.9 && share < 0.995) return 'nearly all'
   const table: [number, string][] = [
     [0.1, 'a tenth'], [0.2, 'a fifth'], [0.25, 'a quarter'], [1 / 3, 'a third'],
     [0.5, 'half'], [2 / 3, 'two thirds'], [0.75, 'three quarters'], [1, 'all'],

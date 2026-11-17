@@ -17,11 +17,11 @@ export type Kind = 'discount' | 'compare' | 'total' | 'time' | 'bill'
 export interface OfferFields { label: string; price: string; quantity: string; unit: string }
 
 export type Reading = { unsure: string[]; currency?: string } & (
-  | { kind: 'discount'; label: string; price: string; percentOff: string }
+  | { kind: 'discount'; label: string; price: string; percentOff: string; now: string }
   | { kind: 'compare'; a: OfferFields; b: OfferFields }
   | { kind: 'total'; items: { label: string; amount: string }[]; have?: string; printedTotal?: string }
   | { kind: 'time'; label: string; target: string; now?: string }
-  | { kind: 'bill'; label: string; amount: string; due: string }
+  | { kind: 'bill'; label: string; amount: string; due: string; minimum: string }
 )
 
 /** Lines on a receipt that are not things you bought. Tax and tips stay in: they are part of what you pay. */
@@ -54,17 +54,14 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
   switch (raw.kind) {
     case 'discount': {
       const price = money(raw.price)
-      let pct = percent(raw.percentOff)
-      // "Was 16, now 11" prints no percent. Work it out here, in code, from the two prices.
+      const pct = percent(raw.percentOff)
+      // "Was 16, now 11" prints no percent. Keep both prices; the saving is worked out from them in code.
       const sale = money(raw.salePrice)
-      if (pct === null && price !== null && sale !== null) {
-        const was = parseMoney(price)!, now = parseMoney(sale)!
-        if (now < was) pct = String(Math.round(((was - now) / was) * 1_000_000) / 10_000)
-      }
+      const now = price !== null && sale !== null && parseMoney(sale)! < parseMoney(price)! ? sale : ''
       if (price === null && pct === null) return null
       if (price === null) unsure.push('discount.price')
-      if (pct === null) unsure.push('discount.percentOff')
-      return { ...base, kind: 'discount', label, price: price ?? '', percentOff: pct ?? '' }
+      if (pct === null && !now) unsure.push('discount.percentOff')
+      return { ...base, kind: 'discount', label, price: price ?? '', percentOff: pct ?? '', now }
     }
 
     case 'compare': {
@@ -129,6 +126,7 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
 
     case 'bill': {
       const amount = money(raw.amountDue)
+      const minimum = money(raw.minimumDue)
       const dueText = text(raw.dueDate)
       const due = dueText ? parseDate(dueText, today) : null
       if (amount === null && !due) return null
@@ -138,6 +136,8 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
       if (!plausible) unsure.push('bill.due')
       return {
         ...base, kind: 'bill', label, amount: amount ?? '',
+        // A minimum payment only makes sense when it is less than the full amount.
+        minimum: minimum !== null && amount !== null && parseMoney(minimum)! < parseMoney(amount)! ? minimum : '',
         due: plausible ? `${due.y}-${String(due.m).padStart(2, '0')}-${String(due.d).padStart(2, '0')}` : '',
       }
     }

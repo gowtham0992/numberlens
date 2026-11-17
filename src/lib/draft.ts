@@ -1,6 +1,6 @@
 import {
-  bestAnchor, cashPlan, compare, daysBetween, discount, formatClock, formatDate, formatDuration, formatMoney,
-  parseClock, parseDate, parseMoney, resolveClock, shareWords, timeUntil, total,
+  bestAnchor, cashPlan, compare, daysBetween, discount, discountTo, formatClock, formatDate, formatDuration, formatMoney,
+  parseClock, parseCount, parseDate, parseMoney, resolveClock, shareWords, timeUntil, total,
   type Anchor, type AnchorMatch, type CashPlan, type CompareResult, type DiscountResult, type TimeResult,
   type TotalResult, type Ymd,
 } from '../engine/engine'
@@ -11,11 +11,12 @@ export type { Kind }
 /** What the person sees and can correct: plain strings, exactly as typed or read. */
 export interface Draft {
   currency: string
-  discount: { label: string; price: string; percentOff: string }
+  /** `now` is the reduced price, when a label prints "was / now" instead of a percent */
+  discount: { label: string; price: string; percentOff: string; now: string }
   compare: { a: OfferFields; b: OfferFields }
   total: { items: { label: string; amount: string }[]; have: string; taxPercent: string; printedTotal: string }
   time: { label: string; now: string; target: string }
-  bill: { label: string; amount: string; due: string; usual: string }
+  bill: { label: string; amount: string; due: string; usual: string; minimum: string }
 }
 
 export function clockNow(): string {
@@ -26,14 +27,14 @@ export function clockNow(): string {
 export function emptyDraft(currency = 'USD'): Draft {
   return {
     currency,
-    discount: { label: '', price: '', percentOff: '' },
+    discount: { label: '', price: '', percentOff: '', now: '' },
     compare: {
-      a: { label: 'First one', price: '', quantity: '', unit: 'g' },
-      b: { label: 'Second one', price: '', quantity: '', unit: 'g' },
+      a: { label: 'First one', price: '', quantity: '', unit: '' },
+      b: { label: 'Second one', price: '', quantity: '', unit: '' },
     },
     total: { items: [{ label: '', amount: '' }], have: '', taxPercent: '', printedTotal: '' },
     time: { label: '', now: clockNow(), target: '' },
-    bill: { label: '', amount: '', due: '', usual: '' },
+    bill: { label: '', amount: '', due: '', usual: '', minimum: '' },
   }
 }
 
@@ -46,7 +47,7 @@ function isoIn(days: number): string {
 export const EXAMPLES: { kind: Kind; title: string; hint: string; fill: (d: Draft) => Draft }[] = [
   {
     kind: 'discount', title: 'A sale tag', hint: 'Jacket, 30% off',
-    fill: (d) => ({ ...d, discount: { label: 'Rain jacket', price: '40', percentOff: '30' } }),
+    fill: (d) => ({ ...d, discount: { label: 'Rain jacket', price: '40', percentOff: '30', now: '' } }),
   },
   {
     kind: 'compare', title: 'A multi-buy deal', hint: '3 for 5, or 1.89 each?',
@@ -74,24 +75,40 @@ export const EXAMPLES: { kind: Kind; title: string; hint: string; fill: (d: Draf
   },
   {
     kind: 'bill', title: 'A bill to pay', hint: 'How much, and by when?',
-    fill: (d) => ({ ...d, bill: { label: 'Electricity', amount: '84.20', due: isoIn(12), usual: '67' } }),
+    fill: (d) => ({ ...d, bill: { label: 'Electricity', amount: '84.20', due: isoIn(12), usual: '67', minimum: '' } }),
   },
 ]
 
-/** Copy what the model read into the editable draft. Fields it did not read are cleared, never left stale. */
-export function applyReading(d: Draft, r: Reading): Draft {
+/**
+ * Copy what the model read into the editable draft. Every field of that
+ * question is replaced: one the model did not read is cleared, never left
+ * holding the last answer's value. `addToBasket` appends a new list of
+ * prices to the current one instead (scanning a trolley item by item).
+ */
+export function applyReading(d: Draft, r: Reading, addToBasket = false): Draft {
   const currency = r.currency ?? d.currency
   switch (r.kind) {
     case 'discount':
-      return { ...d, currency, discount: { label: r.label, price: r.price, percentOff: r.percentOff } }
+      return { ...d, currency, discount: { label: r.label, price: r.price, percentOff: r.percentOff, now: r.now } }
     case 'compare':
-      return { ...d, currency, compare: { a: { ...r.a, unit: r.a.unit || 'g' }, b: { ...r.b, unit: r.b.unit || 'g' } } }
-    case 'total':
-      return { ...d, currency, total: { items: r.items, have: r.have ?? '', taxPercent: '', printedTotal: r.printedTotal ?? '' } }
+      return { ...d, currency, compare: { a: r.a, b: r.b } }
+    case 'total': {
+      const kept = addToBasket ? d.total.items.filter((i) => i.amount.trim()) : []
+      return {
+        ...d, currency,
+        total: {
+          items: [...kept, ...r.items],
+          have: r.have ?? (addToBasket ? d.total.have : ''),
+          taxPercent: addToBasket ? d.total.taxPercent : '',
+          // A printed total belongs to one receipt; it means nothing for a basket built from several reads.
+          printedTotal: addToBasket && kept.length ? '' : r.printedTotal ?? '',
+        },
+      }
+    }
     case 'time':
       return { ...d, time: { label: r.label, target: r.target, now: r.now ?? clockNow() } }
     case 'bill':
-      return { ...d, currency, bill: { label: r.label, amount: r.amount, due: r.due, usual: d.bill.usual } }
+      return { ...d, currency, bill: { label: r.label, amount: r.amount, due: r.due, usual: '', minimum: r.minimum } }
   }
 }
 
@@ -146,19 +163,22 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
 
   if (kind === 'discount') {
     const price = amount(d.discount.price, 'discount.price', problems)
+    const now = amount(d.discount.now, 'discount.now', problems)
     const pctText = d.discount.percentOff.trim()
     const pct = Number(pctText.replace('%', ''))
     if (pctText && !(pct > 0 && pct <= 100)) problems['discount.percentOff'] = 'Type a number from 1 to 100'
     if (price === undefined) return none('Add the price on the tag.')
-    if (!pctText || problems['discount.percentOff']) return none('Add the percent off.')
-    const r = discount(price, pct)
+    if (now !== undefined && now >= price) problems['discount.now'] = 'The price now should be lower than the price before'
+    const useNow = now !== undefined && now < price
+    if (!useNow && (!pctText || problems['discount.percentOff'])) return none('Add the percent off, or the price now.')
+    const r = useNow ? discountTo(price, now) : discount(price, pct)
     const anchor = bestAnchor(r.pay, anchors)
     return {
       problems,
       told: {
         answer: { kind, label: d.discount.label || 'This', r },
         headline: `You pay ${m(r.pay)}`,
-        detail: `You save ${m(r.save)}. That is ${shareWords(pct / 100)} off the price.`,
+        detail: `You save ${m(r.save)}. That is ${shareWords(1 - r.payShare)} off the price.`,
         notes: [], tone: 'ok', anchorAmount: r.pay, anchor,
       },
     }
@@ -167,13 +187,15 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
   if (kind === 'compare') {
     const side = (o: OfferFields, key: 'a' | 'b') => {
       const price = amount(o.price, `compare.${key}.price`, problems)
-      const q = Number(o.quantity)
-      if (o.quantity.trim() && !(q > 0)) problems[`compare.${key}.quantity`] = 'Type how much you get, like 500'
-      return { label: o.label.trim() || (key === 'a' ? 'First one' : 'Second one'), price, quantity: q > 0 ? q : undefined, unit: o.unit }
+      const q = o.quantity.trim() ? parseCount(o.quantity) : null
+      if (o.quantity.trim() && q === null) problems[`compare.${key}.quantity`] = 'Type how much you get, like 500'
+      return { label: o.label.trim() || (key === 'a' ? 'First one' : 'Second one'), price, quantity: q ?? undefined, unit: o.unit }
     }
     const a = side(d.compare.a, 'a'), b = side(d.compare.b, 'b')
     if (a.price === undefined || b.price === undefined) return none('Add both prices.')
     if (a.quantity === undefined || b.quantity === undefined) return none('Add how much you get for each price.')
+    // No unit is never guessed: grams and items would give different answers.
+    if (!a.unit || !b.unit) return none('Choose the unit for each one (g, ml, item…).')
     const r = compare(
       { label: a.label, price: a.price, quantity: a.quantity, unit: a.unit },
       { label: b.label, price: b.price, quantity: b.quantity, unit: b.unit },
@@ -217,11 +239,15 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     const taxText = d.total.taxPercent.trim()
     const tax = Number(taxText.replace('%', ''))
     if (taxText && !(tax >= 0 && tax <= 50)) problems['total.taxPercent'] = 'Type a number from 0 to 50'
-    if (items.length === 0 || items.reduce((x, i) => x + i.amount, 0) <= 0) return none('Add at least one price.')
+    if (items.length === 0) return none('Add at least one price.')
+    if (items.reduce((x, i) => x + i.amount, 0) <= 0) return none('The discounts here are as big as the prices. Check the list for a wrong minus sign.')
     const r = total(items, have, taxText && !problems['total.taxPercent'] ? tax : 0)
     const anchor = bestAnchor(r.total, anchors)
     const notes: Told['notes'] = []
     if (r.tax > 0) notes.push({ text: `That includes ${m(r.tax)} of tax.`, tone: 'ok' })
+    if (r.tax > 0 && items.some((i) => /\b(tax|vat|gst|iva|btw)\b/i.test(i.label))) {
+      notes.push({ text: 'This list already has a tax line, so the tax may be counted twice. Clear "Tax added at the till" if so.', tone: 'warn' })
+    }
     const printed = d.total.printedTotal.trim() ? parseMoney(d.total.printedTotal) : null
     if (printed !== null && printed > 0) {
       notes.push(Math.abs(printed - r.total) <= 1
@@ -268,7 +294,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
         told: {
           answer, notes, tone: 'warn',
           headline: `That was ${formatDuration(r.missedBy)} ago`,
-          detail: `${formatClock(target)} has already passed. It is ${formatClock(now)} now. The next ${formatClock(target)} is tomorrow.`,
+          detail: `${formatClock(target)} has already passed. It is ${formatClock(now)} now. The next ${formatClock(target)} is in ${formatDuration(r.minutes)}.`,
         },
       }
     }
@@ -287,6 +313,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
   if (d.bill.due.trim() && !due) problems['bill.due'] = 'Pick the date it is due'
   const amt = amount(d.bill.amount, 'bill.amount', problems)
   const usual = amount(d.bill.usual, 'bill.usual', problems)
+  const minimum = amount(d.bill.minimum, 'bill.minimum', problems)
   if (amt === undefined) return none('Add the amount to pay.')
   if (!due) return none('Add the date it is due.')
   const days = daysBetween(today, due)
@@ -297,8 +324,11 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     notes.push(Math.abs(diff) < 0.05
       ? { text: `That is about the same as your usual ${m(usual)}.`, tone: 'ok' }
       : diff > 0
-        ? { text: `That is ${m(amt - usual)} more than your usual ${m(usual)}${diff >= 0.95 ? ', about double' : `, ${shareWords(diff)} more`}.`, tone: 'warn' }
+        ? { text: `That is ${m(amt - usual)} more than your usual ${m(usual)}${diff >= 1.5 ? `, about ${Math.round(amt / usual)} times as much` : diff >= 0.9 ? ', about double' : `, ${shareWords(diff)} more`}.`, tone: 'warn' }
         : { text: `That is ${m(usual - amt)} less than your usual ${m(usual)}.`, tone: 'ok' })
+  }
+  if (minimum !== undefined && amt !== undefined && minimum < amt) {
+    notes.push({ text: `The least you can pay is ${m(minimum)}. Paying only that leaves ${m(amt - minimum)} still owed.`, tone: 'ok' })
   }
   const when = days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : days === 0 ? 'today' : ''
   const weeks = days >= 14 ? ` That is about ${Math.round(days / 7)} weeks away.` : ''

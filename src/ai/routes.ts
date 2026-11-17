@@ -3,14 +3,16 @@ import { InferenceMode } from 'firebase/ai'
 /**
  * The routing table: which job runs where, and why.
  *
- * This one object drives the model instances in `models.ts` AND the
- * "Where does this run?" panel in the UI, so what the app tells the user
- * can never drift from what the code does.
+ * This one object drives the model calls in `read.ts` AND the "How it works"
+ * panel in the UI, so what the app tells the user can never drift from what
+ * the code does. Each route is here because the product needs it; an earlier
+ * "long document" route was removed because nothing in the app needed it.
  */
-export type RouteId = 'privatePhoto' | 'privateText' | 'consentPhoto' | 'text' | 'longText'
+export type RouteId = 'privatePhoto' | 'privateText' | 'fastPhoto' | 'fastText' | 'consentPhoto' | 'text'
 
 export interface Route {
   id: RouteId
+  when: string
   job: string
   mode: InferenceMode
   where: string
@@ -22,6 +24,7 @@ export interface Route {
 export const ROUTES: Record<RouteId, Route> = {
   privatePhoto: {
     id: 'privatePhoto',
+    when: '"Keep it on this device" is on',
     job: 'Read a photo',
     mode: InferenceMode.ONLY_ON_DEVICE,
     where: 'This device only',
@@ -30,40 +33,50 @@ export const ROUTES: Record<RouteId, Route> = {
   },
   privateText: {
     id: 'privateText',
-    job: 'Read text while "Keep it on this device" is on',
+    when: '"Keep it on this device" is on',
+    job: 'Read what you type or paste',
     mode: InferenceMode.ONLY_ON_DEVICE,
     where: 'This device only',
-    why: 'Pasted text from a bill or a bank message gets the same promise as a photo: it does not leave the device.',
+    why: 'Text pasted from a bill or a bank message gets the same promise as a photo: it does not leave the device.',
+    image: false,
+  },
+  fastPhoto: {
+    id: 'fastPhoto',
+    when: 'The switch is off, on a device that can read by itself',
+    job: 'Read a photo',
+    mode: InferenceMode.PREFER_IN_CLOUD,
+    where: 'Cloud first, this device with no signal',
+    why: 'You said this one is not private, so it takes the faster, more accurate path: about 2 seconds instead of 7 in our tests. With no signal it is still read on the device.',
+    image: true,
+  },
+  fastText: {
+    id: 'fastText',
+    when: 'The switch is off, on a device that can read by itself',
+    job: 'Read what you type or paste',
+    mode: InferenceMode.PREFER_IN_CLOUD,
+    where: 'Cloud first, this device with no signal',
+    why: 'Same trade as a photo: faster when online, and it still works offline.',
     image: false,
   },
   consentPhoto: {
     id: 'consentPhoto',
-    job: 'Read a photo on a device with no built-in model',
+    when: 'The device cannot read by itself (phones, older computers)',
+    job: 'Read a photo',
     mode: InferenceMode.ONLY_IN_CLOUD,
     where: 'Cloud, only after you say yes',
-    why: 'Phones and older computers cannot run a model. The app asks before each photo is sent, instead of sending it silently.',
+    why: 'The app asks before each photo is sent, instead of sending it silently.',
     image: true,
   },
   text: {
     id: 'text',
-    job: 'Read a short sentence you type',
+    when: 'The device cannot read by itself yet',
+    job: 'Read what you type',
     mode: InferenceMode.PREFER_ON_DEVICE,
-    where: 'This device first, cloud if needed',
-    why: 'Free and private when the device can do it. Falls back to the cloud so it still works on any phone.',
-    image: false,
-  },
-  longText: {
-    id: 'longText',
-    job: 'Read a long pasted document',
-    mode: InferenceMode.PREFER_IN_CLOUD,
-    where: 'Cloud first, this device if offline',
-    why: 'The on-device model can only hold a few thousand words. Long text goes to the larger cloud model, and still works offline on-device with the start of the text.',
+    where: 'This device if it can, else cloud',
+    why: 'If the built-in model finishes downloading while you use the app, the next read stays on the device with no change on your side.',
     image: false,
   },
 }
-
-/** Text longer than this is routed to `longText`. On-device context is small. */
-export const LONG_TEXT = 3000
 
 /** Jobs that never touch a model at all. Shown in the same panel. */
 export const NO_MODEL_JOBS = [

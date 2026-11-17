@@ -6,7 +6,12 @@
  * then work offline too, because they never needed the network.
  * Only same-origin GET requests are handled; Firebase calls go straight out.
  */
-const CACHE = 'numberlens-v1'
+const CACHE = 'numberlens-v2'
+
+// Saved files are looked up by URL alone. Without ignoreVary, a script saved by one kind of
+// request (no Origin header) is not found by another (a module script sends one), and the
+// page comes up blank offline. Found by testing with the server switched off.
+const ANY = { ignoreVary: true }
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -40,14 +45,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/index.html', copy)); return res })
-        .catch(() => caches.match('/index.html')),
+        .catch(() => caches.match('/index.html', ANY)),
     )
     return
   }
 
   // Built files have a hash in their name, so a saved copy is always the right one.
   event.respondWith(
-    caches.match(req).then((hit) => hit ?? fetch(req).then((res) => {
+    caches.match(req, ANY).then((hit) => hit ?? fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) }
       return res
     })),

@@ -55,6 +55,7 @@ const FIELD = {
   nowTime: 'time only: the current clock time, ONLY if the text states it ("it is 4:10 pm now"). Otherwise empty.',
   amountDue: 'bill only: the amount to pay, digits as written.',
   dueDate: 'bill only: the date payment is due, as YYYY-MM-DD if the year is shown, otherwise as written.',
+  minimumDue: 'bill only: the minimum payment allowed, if the bill prints one (credit card statements do). Otherwise empty.',
 }
 
 // Every field is REQUIRED on both paths. With optional fields the cloud model
@@ -64,7 +65,7 @@ const FIELD = {
 /** JSON Schema for the on-device model (Prompt API `responseConstraint`). */
 const READ_JSON_SCHEMA = {
   type: 'object',
-  required: ['kind', 'currency', 'label', 'price', 'percentOff', 'salePrice', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
+  required: ['kind', 'currency', 'label', 'price', 'percentOff', 'salePrice', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate', 'minimumDue'],
   additionalProperties: false,
   properties: {
     kind: { type: 'string', enum: KINDS, description: FIELD.kind },
@@ -94,6 +95,7 @@ const READ_JSON_SCHEMA = {
     nowTime: { type: 'string', description: FIELD.nowTime },
     amountDue: { type: 'string', description: FIELD.amountDue },
     dueDate: { type: 'string', description: FIELD.dueDate },
+    minimumDue: { type: 'string', description: FIELD.minimumDue },
   },
 }
 
@@ -124,12 +126,13 @@ const READ_CLOUD_SCHEMA = Schema.object({
     nowTime: Schema.string({ description: FIELD.nowTime }),
     amountDue: Schema.string({ description: FIELD.amountDue }),
     dueDate: Schema.string({ description: FIELD.dueDate }),
+    minimumDue: Schema.string({ description: FIELD.minimumDue }),
   },
-  propertyOrdering: ['kind', 'currency', 'label', 'price', 'percentOff', 'salePrice', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate'],
+  propertyOrdering: ['kind', 'currency', 'label', 'price', 'percentOff', 'salePrice', 'items', 'printedTotal', 'moneyInHand', 'targetTime', 'nowTime', 'amountDue', 'dueDate', 'minimumDue'],
 })
 
 
-const BLANK = { kind: 'none', currency: '', label: '', price: '', percentOff: 0, salePrice: '', items: [], printedTotal: '', moneyInHand: '', targetTime: '', nowTime: '', amountDue: '', dueDate: '' }
+const BLANK = { kind: 'none', currency: '', label: '', price: '', percentOff: 0, salePrice: '', items: [], printedTotal: '', moneyInHand: '', targetTime: '', nowTime: '', amountDue: '', dueDate: '', minimumDue: '' }
 const example = (said: string, o: object) => `"${said}" -> ${JSON.stringify({ ...BLANK, ...o })}`
 // Only the first example is also an evaluation case (it is the app's own
 // placeholder text and has to work). The rest are deliberately different
@@ -154,10 +157,10 @@ discount - a price that has been reduced: a percent off, or an old price next to
 compare - two offers of a similar product, to see which is cheaper. Fields: currency, items (exactly two: label, amount, quantity, unit).
 total - a receipt, a list of prices to add up, or ONE price tag or shelf label showing a single price (one item). Fields: currency, items (label, amount for each line bought), printedTotal, moneyInHand.
 time - when something leaves, starts or happens. Fields: label, targetTime, nowTime.
-bill - a bill, invoice or letter asking for one payment by a date. Fields: label, currency, amountDue, dueDate.
+bill - a bill, invoice or letter asking for one payment by a date. Fields: label, currency, amountDue, dueDate, minimumDue.
 none - nothing a person would need help with.
 
-Rules: copy every figure exactly as written. Fill EVERY field: use "" (or 0 for percentOff, [] for items) for a field that does not apply or cannot be read. Always give the currency when a currency sign or code is shown ($ alone is USD). For total, list the things bought, and list any tax or tip line as an item too; do NOT list subtotal, total, cash, card or change lines as items. printedTotal is the FINAL amount to pay, after tax, never the subtotal. \"3 for $5\" or \"2 for £3\" is a multi-buy price: that is compare (quantity 3, unit item), never discount. A label with just one price is total with one item, not none.
+Rules: copy every figure exactly as written. Fill EVERY field: use "" (or 0 for percentOff, [] for items) for a field that does not apply or cannot be read. Always give the currency when a currency sign or code is shown ($ alone is USD). For total, list the things bought, and list any tax or tip line as an item too; do NOT list subtotal, total, cash, card or change lines as items. printedTotal is the FINAL amount to pay, after tax, never the subtotal. '3 for $5' or '2 for £3' is a multi-buy price: that is compare (quantity 3, unit item), never discount. A label with just one price is total with one item, not none.
 
 Examples:
 ${EXAMPLES}`

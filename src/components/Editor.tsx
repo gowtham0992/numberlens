@@ -40,6 +40,9 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
         <Field label="Percent off" {...f('discount.percentOff')}>
           <input inputMode="numeric" value={d.percentOff} onChange={(e) => set({ percentOff: e.target.value })} placeholder="30" />
         </Field>
+        <Field label="or the price now" hint="If the tag shows a new price instead of a percent" {...f('discount.now')}>
+          <input inputMode="decimal" value={d.now} onChange={(e) => set({ now: e.target.value })} placeholder="28.00" />
+        </Field>
         {currency}
       </div>
     )
@@ -49,7 +52,7 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
     const c = draft.compare
     const offer = (key: 'a' | 'b', o: OfferFields) => {
       const set = (patch: Partial<OfferFields>) => onChange({ ...draft, compare: { ...c, [key]: { ...o, ...patch } } })
-      const units = UNITS.includes(o.unit) ? UNITS : [o.unit, ...UNITS]
+      const units = !o.unit || UNITS.includes(o.unit) ? UNITS : [o.unit, ...UNITS]
       const q = f(`compare.${key}.quantity`), u = f(`compare.${key}.unit`)
       return (
         <fieldset className="offer">
@@ -62,6 +65,8 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
             <div className="joined">
               <input inputMode="decimal" value={o.quantity} onChange={(e) => set({ quantity: e.target.value })} placeholder="500" aria-label="Amount" />
               <select value={o.unit} onChange={(e) => set({ unit: e.target.value })} aria-label="Unit">
+                {/* No unit is preselected: the app never guesses one. */}
+                <option value="">unit?</option>
                 {units.map((x) => <option key={x}>{x}</option>)}
               </select>
             </div>
@@ -80,7 +85,8 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
   if (kind === 'total') {
     const t = draft.total
     const setT = (patch: Partial<typeof t>) => onChange({ ...draft, total: { ...t, ...patch } })
-    const setItems = (items: typeof t.items) => setT({ items })
+    // Changing the list by hand means it is no longer the receipt that was read, so its printed total no longer applies.
+    const setItems = (items: typeof t.items) => setT({ items, printedTotal: '' })
     return (
       <div className="form form-stack">
         {unsure.has('total.items') && (
@@ -146,11 +152,14 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
       <Field label="Amount to pay" {...f('bill.amount')}>
         <input inputMode="decimal" value={b.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="84.20" />
       </Field>
-      <Field label="Date it is due" {...f('bill.due')}>
+      <Field label="Date it is due" wide {...f('bill.due')}>
         <input type="date" value={b.due} onChange={(e) => set({ due: e.target.value })} />
       </Field>
       <Field label="What you usually pay" hint="Optional" {...f('bill.usual')}>
         <input inputMode="decimal" value={b.usual} onChange={(e) => set({ usual: e.target.value })} placeholder="67" />
+      </Field>
+      <Field label="Minimum payment" hint="Optional. On card statements." {...f('bill.minimum')}>
+        <input inputMode="decimal" value={b.minimum} onChange={(e) => set({ minimum: e.target.value })} placeholder="25" />
       </Field>
       {currency}
     </div>

@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.tsx'
 
 // The evaluation page and its test images are only downloaded when asked for.
+// oxlint-disable-next-line react/only-export-components -- this entry file exports nothing by design
 const Eval = lazy(() => import('./eval/Eval.tsx').then((m) => ({ default: m.Eval })))
 
 createRoot(document.getElementById('root')!).render(
