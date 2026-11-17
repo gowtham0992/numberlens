@@ -38,10 +38,10 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
           <input inputMode="decimal" value={d.price} onChange={(e) => set({ price: e.target.value })} placeholder="40.00" />
         </Field>
         <Field label="Percent off" {...f('discount.percentOff')}>
-          <input inputMode="numeric" value={d.percentOff} onChange={(e) => set({ percentOff: e.target.value })} placeholder="30" />
+          <input inputMode="numeric" value={d.percentOff} onChange={(e) => set({ percentOff: e.target.value, now: '' })} placeholder="30" />
         </Field>
         <Field label="or the price now" hint="If the tag shows a new price instead of a percent" {...f('discount.now')}>
-          <input inputMode="decimal" value={d.now} onChange={(e) => set({ now: e.target.value })} placeholder="28.00" />
+          <input inputMode="decimal" value={d.now} onChange={(e) => set({ now: e.target.value, percentOff: '' })} placeholder="28.00" />
         </Field>
         {currency}
       </div>

@@ -111,7 +111,10 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
           const noBoth = noTax.filter((l) => !WORKING_LINE.test(l.label))
           // Items come first on a receipt; totals and tax breakdowns follow, in any language.
           // So also try the leading lines alone: the longest run from the top that adds up to the printed total.
+          // That is only trusted when the lines left over are themselves a breakdown of the same total
+          // (net + tax = total). Otherwise a real item could be dropped to make the sums agree.
           const leading = lines.map((_, i) => lines.slice(0, i + 1)).reverse()
+            .filter((ls) => Math.abs(sum(lines.slice(ls.length)) - target) <= 1)
           const fixed = [noTax, noWorking, noBoth, ...leading].find((ls) => ls.length > 0 && ls.length < lines.length && Math.abs(sum(ls) - target) <= 1)
           if (fixed) lines = fixed
           // Still disagreeing with the receipt's own total: something was misread or missed.

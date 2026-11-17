@@ -14,7 +14,8 @@ export interface Draft {
   /** `now` is the reduced price, when a label prints "was / now" instead of a percent */
   discount: { label: string; price: string; percentOff: string; now: string }
   compare: { a: OfferFields; b: OfferFields }
-  total: { items: { label: string; amount: string }[]; have: string; taxPercent: string; printedTotal: string }
+  /** `off` marks an item set aside ("what if I put this back?"): still listed, not counted */
+  total: { items: { label: string; amount: string; off?: boolean }[]; have: string; taxPercent: string; printedTotal: string }
   time: { label: string; now: string; target: string }
   bill: { label: string; amount: string; due: string; usual: string; minimum: string }
 }
@@ -93,7 +94,9 @@ export function applyReading(d: Draft, r: Reading, addToBasket = false): Draft {
     case 'compare':
       return { ...d, currency, compare: { a: r.a, b: r.b } }
     case 'total': {
-      const kept = addToBasket ? d.total.items.filter((i) => i.amount.trim()) : []
+      // Prices in another currency start a new list: adding euros to dollars would be a wrong total.
+      const sameMoney = !r.currency || r.currency === d.currency
+      const kept = addToBasket && sameMoney ? d.total.items.filter((i) => i.amount.trim()) : []
       return {
         ...d, currency,
         total: {
@@ -117,9 +120,12 @@ export function applyReading(d: Draft, r: Reading, addToBasket = false): Draft {
 export type Answer =
   | { kind: 'discount'; label: string; r: DiscountResult }
   | { kind: 'compare'; a: string; b: string; r: CompareResult }
-  | { kind: 'total'; items: { label: string; amount: number }[]; r: TotalResult; cash: CashPlan | null }
+  | { kind: 'total'; items: { label: string; amount: number }[]; lines: BasketLine[]; r: TotalResult; cash: CashPlan | null }
   | { kind: 'time'; now: number; target: number; r: TimeResult }
   | { kind: 'bill'; amount: number; due: Ymd; days: number; usual?: number }
+
+/** One line of the basket as shown in the picture. `index` is its place in the draft, for tapping it in or out. */
+export interface BasketLine { label: string; amount: number; off: boolean; index: number }
 
 export interface Told {
   answer: Answer
@@ -227,36 +233,40 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
   }
 
   if (kind === 'total') {
-    const items: { label: string; amount: number }[] = []
+    const lines: BasketLine[] = []
     d.total.items.forEach((it, i) => {
       if (!it.amount.trim()) return
       // A minus amount is a discount line, as printed on receipts.
       const cents = parseMoney(it.amount)
       if (cents === null) { problems[`total.items.${i}`] = MONEY_HINT; return }
-      if (cents !== 0) items.push({ label: it.label.trim() || 'Item', amount: cents })
+      if (cents !== 0) lines.push({ label: it.label.trim() || 'Item', amount: cents, off: Boolean(it.off), index: i })
     })
+    // Items set aside stay on the list but are not counted.
+    const items = lines.filter((l) => !l.off).map(({ label, amount }) => ({ label, amount }))
+    const aside = lines.filter((l) => l.off)
     const have = amount(d.total.have, 'total.have', problems)
     const taxText = d.total.taxPercent.trim()
     const tax = Number(taxText.replace('%', ''))
     if (taxText && !(tax >= 0 && tax <= 50)) problems['total.taxPercent'] = 'Type a number from 0 to 50'
-    if (items.length === 0) return none('Add at least one price.')
+    if (items.length === 0) return none(aside.length ? 'Everything is set aside. Tap an item to put it back.' : 'Add at least one price.')
     if (items.reduce((x, i) => x + i.amount, 0) <= 0) return none('The discounts here are as big as the prices. Check the list for a wrong minus sign.')
     const r = total(items, have, taxText && !problems['total.taxPercent'] ? tax : 0)
     const anchor = bestAnchor(r.total, anchors)
     const notes: Told['notes'] = []
+    if (aside.length) notes.push({ text: `${aside.length === 1 ? `${aside[0].label} is` : `${aside.length} things are`} set aside and not counted.`, tone: 'ok' })
     if (r.tax > 0) notes.push({ text: `That includes ${m(r.tax)} of tax.`, tone: 'ok' })
     if (r.tax > 0 && items.some((i) => /\b(tax|vat|gst|iva|btw)\b/i.test(i.label))) {
       notes.push({ text: 'This list already has a tax line, so the tax may be counted twice. Clear "Tax added at the till" if so.', tone: 'warn' })
     }
     const printed = d.total.printedTotal.trim() ? parseMoney(d.total.printedTotal) : null
-    if (printed !== null && printed > 0) {
+    if (printed !== null && printed > 0 && aside.length === 0) {
       notes.push(Math.abs(printed - r.total) <= 1
         ? { text: `This matches the total printed on the receipt.`, tone: 'ok' }
         : { text: `The receipt says ${m(printed)}, but these lines add up to ${m(r.total)}. A line may be missing or misread.`, tone: 'warn' })
     }
     // What to hand over: for the whole total when there is enough (or no amount given).
     const cash = r.have === undefined || r.enough ? cashPlan(r.total, d.currency) : null
-    const answer: Answer = { kind, items, r, cash }
+    const answer: Answer = { kind, items, lines, r, cash }
     const count = `${items.length} ${items.length === 1 ? 'thing' : 'things'} added up.`
     if (r.have === undefined) {
       return { problems, told: { answer, tone: 'ok', notes, headline: `It comes to ${m(r.total)}`, detail: count, anchorAmount: r.total, anchor } }
@@ -324,7 +334,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     notes.push(Math.abs(diff) < 0.05
       ? { text: `That is about the same as your usual ${m(usual)}.`, tone: 'ok' }
       : diff > 0
-        ? { text: `That is ${m(amt - usual)} more than your usual ${m(usual)}${diff >= 1.5 ? `, about ${Math.round(amt / usual)} times as much` : diff >= 0.9 ? ', about double' : `, ${shareWords(diff)} more`}.`, tone: 'warn' }
+        ? { text: `That is ${m(amt - usual)} more than your usual ${m(usual)}${diff >= 1.4 ? `, about ${Math.round((amt / usual) * 2) / 2} times as much` : diff >= 0.85 ? ', about double' : `, ${shareWords(diff)} more`}.`, tone: 'warn' }
         : { text: `That is ${m(usual - amt)} less than your usual ${m(usual)}.`, tone: 'ok' })
   }
   if (minimum !== undefined && amt !== undefined && minimum < amt) {

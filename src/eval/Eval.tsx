@@ -5,7 +5,8 @@ import { readForced } from '../ai/read'
 import { CASES as ALL_CASES } from './cases'
 
 // ?eval runs everything; ?eval=R runs only the cases whose id starts with R (real photos), and so on.
-const only = new URLSearchParams(location.search).get('eval') ?? ''
+const asked = new URLSearchParams(location.search).get('eval') ?? ''
+const only = /^[TPRB]+$/.test(asked) ? asked : ''
 const CASES = ALL_CASES.filter((c) => !only || only.includes(c.id[0]))
 
 /**

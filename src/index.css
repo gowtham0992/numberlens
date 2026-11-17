@@ -301,6 +301,79 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 
 .foot { margin-top: var(--s6); font-size: 14px; color: var(--ink-3); max-width: 70ch; }
 
+
+/* ---------- showpieces ---------- */
+
+/* The picture builds once when a new answer arrives: pieces settle in, left to right, in under 0.6 s.
+   Digits are never animated: a number appears whole and stays still. */
+@keyframes settle { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
+.tile, .pack, .note, .coin, .pie, .cal-day, .yard-icon, .item { animation: settle 300ms ease-out both; }
+.tile:nth-child(2), .pack:nth-child(2), .pieces > :nth-child(2), .pie:nth-child(2), .basket li:nth-child(2) .item { animation-delay: 45ms; }
+.tile:nth-child(3), .pack:nth-child(3), .pieces > :nth-child(3), .pie:nth-child(3), .basket li:nth-child(3) .item { animation-delay: 90ms; }
+.tile:nth-child(4), .pack:nth-child(4), .pieces > :nth-child(4), .pie:nth-child(4), .basket li:nth-child(4) .item { animation-delay: 135ms; }
+.tile:nth-child(5), .pack:nth-child(5), .pieces > :nth-child(5), .pie:nth-child(5), .basket li:nth-child(5) .item { animation-delay: 180ms; }
+.tile:nth-child(6), .pack:nth-child(6), .pieces > :nth-child(6), .pie:nth-child(6), .basket li:nth-child(6) .item { animation-delay: 225ms; }
+.tile:nth-child(7), .pieces > :nth-child(7) { animation-delay: 270ms; }
+.tile:nth-child(8), .pieces > :nth-child(8) { animation-delay: 315ms; }
+.tile:nth-child(9), .pieces > :nth-child(9) { animation-delay: 360ms; }
+.tile:nth-child(10), .pieces > :nth-child(10) { animation-delay: 405ms; }
+.cal-day:nth-child(7n + 2) { animation-delay: 40ms; } .cal-day:nth-child(7n + 3) { animation-delay: 80ms; }
+.cal-day:nth-child(7n + 4) { animation-delay: 120ms; } .cal-day:nth-child(7n + 5) { animation-delay: 160ms; }
+.cal-day:nth-child(7n + 6) { animation-delay: 200ms; } .cal-day:nth-child(7n + 7) { animation-delay: 240ms; }
+
+/* Count with me: one ring travels over the pieces. Nothing else moves. */
+[data-say] { position: relative; }
+.beat-on { outline: 4px solid var(--warn); outline-offset: 3px; border-radius: var(--r-sm); z-index: 1; }
+.coin.beat-on, .pie.beat-on { border-radius: 999px; }
+
+/* The basket you can change by touch */
+.basket-hint { margin-top: var(--s4); }
+.basket { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s2); }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s3); width: 100%; min-height: 56px; padding: var(--s2) var(--s3); border: 1.5px solid var(--ink); border-radius: var(--r-sm); background: #fff; text-align: left; transition: background 150ms ease-out, border-color 150ms ease-out, opacity 150ms ease-out; }
+button.item:hover { background: var(--go-soft); }
+.item-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-price { font-weight: 750; font-size: 19px; grid-row: span 2; }
+.item-state { font-size: 13px; color: var(--ink-3); }
+.item-off { border-style: dashed; border-color: var(--line-strong); background: var(--stripes); }
+.item-off .item-name, .item-off .item-price { text-decoration: line-through; color: var(--ink-2); }
+.item-off .item-state { color: var(--ink); font-weight: 700; }
+.item-fixed { border-color: var(--line-strong); color: var(--ink-2); list-style: none; }
+
+/* The privacy meter: two places, one lit */
+.meter { flex: 1 1 320px; display: grid; gap: var(--s1); }
+.meter-path { display: flex; align-items: center; }
+.node { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--s3); border-radius: 999px; border: 1.5px solid var(--line-strong); color: var(--ink-3); font-weight: 700; font-size: 15px; background: transparent; }
+.node svg { width: 18px; height: 18px; }
+.node-on { background: var(--go); border-color: var(--go); color: #fff; }
+.node-cloud.node-on { background: var(--ink); border-color: var(--ink); }
+.wire { width: 44px; height: 0; border-top: 2px dashed var(--line-strong); }
+.wire-on { border-top: 3px solid var(--ink); }
+.meter-text { font-size: 15px; color: var(--ink-2); }
+
+/* Reading a photo: the frozen frame with one pass of light over it */
+.freeze { display: grid; gap: var(--s4); justify-items: start; }
+.freeze-frame { position: relative; overflow: hidden; border-radius: var(--r); border: 1.5px solid var(--ink); background: #111; max-width: 100%; }
+.freeze-frame img { display: block; max-width: 100%; max-height: 56vh; }
+.scan { position: absolute; left: 0; right: 0; top: 0; height: 28%; background: linear-gradient(180deg, transparent, rgb(29 78 216 / 0.35) 70%, rgb(255 255 255 / 0.85)); animation: scan 1.6s ease-in-out infinite; }
+@keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(360%); } }
+.freeze-text { font-size: 26px; font-weight: 750; letter-spacing: -0.02em; }
+
+/* The viewfinder */
+.finder { position: relative; margin-top: var(--s3); border-radius: var(--r); overflow: hidden; background: #111; min-height: 240px; display: grid; place-items: center; }
+.finder video { display: block; width: 100%; max-height: 60vh; object-fit: contain; }
+.finder-note { position: absolute; color: #fff; padding: var(--s4); text-align: center; }
+.modal .finder-note { color: #fff; }
+.finder-frame { position: absolute; inset: 8%; border: 3px solid rgb(255 255 255 / 0.9); border-radius: var(--r); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.28); pointer-events: none; }
+.finder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s4); }
+.shutter { width: 72px; height: 72px; flex: none; border-radius: 50%; border: 4px solid var(--ink); background: #fff; display: grid; place-items: center; padding: 0; }
+.shutter span { width: 52px; height: 52px; border-radius: 50%; background: var(--warn); transition: transform 150ms ease-out; }
+.shutter:hover:not(:disabled) span { transform: scale(0.92); }
+.shutter:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.check-title { min-height: 56px; padding: 0 var(--s4); display: flex; align-items: center; font-size: 18px; }
+.lock-short { display: none; }
+.modal h2:focus { outline: none; }
+
 /* ---------- narrower screens: the answer stays on top, the check panel folds away ---------- */
 @media (max-width: 900px) {
   .work { grid-template-columns: 1fr; gap: var(--s3); }
@@ -315,6 +388,8 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
   .app { padding: var(--s2) var(--s4) var(--s5); }
   .lock-text { font-size: 15px; }
   .bar-end { gap: var(--s3); }
+  .lock-long { display: none; }
+  .lock-short { display: inline; }
   /* The name gives way to the two controls; the page title still says it. */
   .mark-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .capture { grid-template-columns: 1fr; }

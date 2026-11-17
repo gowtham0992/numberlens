@@ -1,22 +1,40 @@
 # NumberLens
 
-**See what the numbers mean.** NumberLens is an aid for people with dyscalculia. Show it a price tag, a receipt, a timetable or a bill and it turns the numbers into a picture: a bar you can see, squares you can count, a sentence in plain words.
+**See what the numbers mean.** NumberLens is a private number translator for people with dyscalculia. Show it a bill, a bank letter, a receipt or a price, and it turns the numbers into a picture you can count: days on a calendar, notes and coins, tiles, a clock.
 
 Live demo: https://numberlens-aid.web.app
 
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with the Firebase AI Logic hybrid inference SDK.
 
-## The problem
+## Who it is for, and where it fits
 
-Dyscalculia is a specific difficulty with numbers: sizes, sums, percentages and time do not "land" the way they do for most people. It is not about intelligence, and a calculator does not fix it, because a calculator answers with another number. Everyday moments are the hard part:
+Dyscalculia is a specific difficulty with numbers: sizes, sums, percentages and time do not "land" the way they do for most people. It is not about intelligence, and a calculator or a search engine does not fix it, because they answer a number with another number.
 
-- "30% off" on a tag, or "was $16, now $11": is that a lot? What do I pay?
+NumberLens is built first for **paperwork at a computer**: the bill on the doormat, the rent notice, the card statement, the price on a shopping site. That is deliberate. The on-device model runs in desktop Chrome today, so that is where a photo of a private paper can be read without leaving the machine. On a phone the same app works through the cloud, asking before each photo is sent.
+
+The questions it answers:
+
+- A bill: how much, by when, and is it more than usual?
+- A basket or a receipt: do I have enough, what do I hand over, and what if I put something back?
+- "30% off", or "was $16, now $11": what do I pay?
 - "3 for $5" or "$1.89 each": which is cheaper?
-- A basket and a ten in my hand: do I have enough, and what do I hand over?
 - "Departs 3:30 pm": how long is that from now, or did I just miss it?
-- A bill on the doormat: how much, by when, and is it more than usual?
 
-NumberLens answers those five questions, and answers each one as a picture first.
+## How it differs from asking a chatbot or a search engine
+
+- **The answer can be counted.** Not "$28", but ten tiles with three taken off.
+- **The sums are done by code.** A model reads the numbers; tested TypeScript does all the arithmetic. People who cannot check a sum should not be handed one a model made up.
+- **It says when it could not read something** and leaves that box blank, with the photo beside it, instead of filling in a plausible figure.
+- **Private papers can stay on the device.**
+
+Whether that difference matters in daily life has not been tested with people who have dyscalculia. See "Status and honest limits".
+
+## Things you can do with the answer
+
+- **Count with me.** One button steps a ring across the picture, piece by piece, saying each one aloud: the running price across the tiles, each note and coin, each day until a bill is due. The numbers on screen never move or flicker; only the ring travels.
+- **Put something back.** In "Do I have enough", tap any item to set it aside and see at once whether the rest fits, and what to hand over.
+- **See where it was read.** Every answer shows two places, this device and the cloud, with one lit, and says in words whether anything was sent.
+- **Point the camera.** A live viewfinder freezes the frame the moment you tap, then shows that frame being read.
 
 ## How it works
 
@@ -78,9 +96,18 @@ What happened on the ones it got wrong:
 - **A wall of departure screens**: nothing was read in the cloud. On one on-device run it was misread as a time of 0:02, which the app would have shown. That is the one case of a wrong answer being displayed.
 - **On-device only:** two single-price signs were taken for discounts (the percent box was flagged and no answer shown), and one run mislabelled a receipt as a bill.
 
-So on unseen photos the app is right about half the time in the cloud and about a third of the time on-device. Most misses end in "I could not read this" or a flagged list, not a wrong answer, but not all of them.
+For an aid like this, the result that matters most is not "right" against "not right" but whether a miss is **declined** or **shown as a wrong answer**:
 
-Three of those failures have since been fixed in code (total-only slips, the "6 51" clock, and tax lines in any language by keeping the leading lines that add up to the printed total). **Those fixes have not been re-scored as a blind test, because the test is no longer blind.** A fair new score needs new photos.
+| Blind test | Right | Declined or flagged | Wrong answer shown |
+|---|---|---|---|
+| Cloud, 10 results | 5 | 5 | 0 |
+| On-device, 30 results | 10 | 17 to 19 | 1 to 3 |
+
+The on-device range is honest uncertainty: one result (a time of 0:02) would certainly have been shown, and two more (a discount with the wrong starting price, a receipt taken for a bill) were not recorded in enough detail to say. In the cloud, one "declined" case read a departure time correctly but missed the station clock.
+
+So on unseen photos the app is right about half the time in the cloud and about a third of the time on-device. Most misses end in "I could not read this" or a flagged list, but not all.
+
+Three of those failures have since been fixed in code (total-only slips, the "6 51" clock, and tax lines in any language, by keeping the leading lines when what follows them is itself a breakdown of the printed total). **Those fixes have not been re-scored as a blind test, because the test is no longer blind.** A fair new score needs new photos.
 
 The earlier, easier sets, for comparison:
 
@@ -104,6 +131,8 @@ An earlier version asked the model to rephrase the answer in one friendly senten
 ## Works with no signal
 
 NumberLens is an installable web app with an offline shell ([`public/sw.js`](public/sw.js)).
+
+The page itself is never cached by the host, so a new release shows at once; the saved copy is only used when the server cannot be reached.
 
 This was tested by serving the production build, opening it once in Chrome, then stopping the server and reloading. The first attempt showed a blank page: the saved script was being skipped because the cache lookup honoured the `Vary` header. With that fixed, the app loaded with the server unreachable and read a typed bill on-device ("Numbers read on this device").
 
@@ -147,6 +176,8 @@ npm run build    # production build
 - An on-device read takes about 7 seconds on a recent laptop, and the first one in a session is slower while the model loads.
 - The cloud model's free tier allows 15 reads a minute. When that is used up the app says the cloud reader is busy.
 - Numbers are not marked on the photo itself; the photo is shown beside the fields instead.
+- The live camera viewfinder has only been tried where no camera was available (it falls back to choosing a photo). It has not been tried with a real camera yet.
+- No real bill or payslip has been tested, although bills are the main use case. That needs photos nobody publishes.
 - Cash suggestions cover USD, CAD, AUD, GBP, EUR, INR and JPY. Tax is a single percentage the person types in.
 - NumberLens is an aid, not advice. Important amounts should be checked with someone you trust.
 

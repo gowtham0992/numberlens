@@ -6,7 +6,7 @@
  * then work offline too, because they never needed the network.
  * Only same-origin GET requests are handled; Firebase calls go straight out.
  */
-const CACHE = 'numberlens-v2'
+const CACHE = 'numberlens-v3'
 
 // Saved files are looked up by URL alone. Without ignoreVary, a script saved by one kind of
 // request (no Origin header) is not found by another (a module script sends one), and the
@@ -43,7 +43,8 @@ self.addEventListener('fetch', (event) => {
   // Pages: try the network for the newest version, fall back to the saved shell.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      // no-cache: always ask the server whether the page changed, so a new release shows at once.
+      fetch(req, { cache: 'no-cache' })
         .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/index.html', copy)); return res })
         .catch(() => caches.match('/index.html', ANY)),
     )

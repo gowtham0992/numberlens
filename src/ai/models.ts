@@ -220,7 +220,8 @@ async function generate(mode: InferenceMode, image: boolean, parts: Array<string
   // cloud when the browser has no LanguageModel. For a privacy route that
   // would be a broken promise, so we refuse before the SDK is even called.
   if (mode === InferenceMode.ONLY_ON_DEVICE && !deviceModelPresent()) throw new DeviceModelMissing()
-  await whenRemoteReady()
+  // Only the cloud path reads Remote Config (the model name). An on-device read must not wait on the network.
+  if (mode !== InferenceMode.ONLY_ON_DEVICE) await whenRemoteReady()
 
   const result = await build(mode, image).generateContent(parts)
   const source: Source = result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'device' : 'cloud'

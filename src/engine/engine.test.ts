@@ -261,6 +261,11 @@ describe('toReading: the model is an unreliable reader', () => {
     expect(r?.unsure).toEqual([])
     expect(r?.kind === 'total' && r.items.length).toBe(5)
   })
+  it('does not drop a real item just to make the lines agree with the printed total', () => {
+    const r = read({ kind: 'total', printedTotal: '20.00', items: [{ label: 'Shirt', amount: '15.00' }, { label: 'Socks', amount: '5.00' }, { label: 'Hat', amount: '10.00' }] })
+    expect(r?.unsure).toEqual(['total.items'])
+    expect(r?.kind === 'total' && r.items.length).toBe(3)
+  })
   it('keeps a stated current time', () => {
     expect(read({ kind: 'time', label: 'Train', targetTime: '5:45 pm', nowTime: '4:10 pm' }))
       .toMatchObject({ kind: 'time', target: '5:45 pm', now: '4:10 pm' })

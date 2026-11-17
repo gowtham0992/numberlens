@@ -12,12 +12,13 @@ import {
   applyReading, emptyDraft, EXAMPLES, loadAnchors, saveAnchors, tell, type Draft, type Kind,
 } from './lib/draft'
 
+// Bills come first: private paperwork read at a computer is where on-device reading runs today.
 const KINDS: { id: Kind; label: string }[] = [
+  { id: 'bill', label: 'A bill to pay' },
+  { id: 'total', label: 'Do I have enough' },
   { id: 'discount', label: 'Sale price' },
   { id: 'compare', label: 'Which is cheaper' },
-  { id: 'total', label: 'Do I have enough' },
   { id: 'time', label: 'How long until' },
-  { id: 'bill', label: 'A bill to pay' },
 ]
 
 type ReadState =
@@ -33,8 +34,8 @@ const busy429 = (e: unknown) => /\b429\b|quota|rate.?limit|high demand/i.test(St
 const BUSY = 'The cloud reader is busy right now. Wait a minute and try again, or type the numbers in.'
 
 export default function App() {
-  const [kind, setKind] = useState<Kind>('discount')
-  const [draft, setDraft] = useState<Draft>(() => EXAMPLES[0].fill(emptyDraft()))
+  const [kind, setKind] = useState<Kind>('bill')
+  const [draft, setDraft] = useState<Draft>(() => EXAMPLES.find((x) => x.kind === 'bill')!.fill(emptyDraft()))
   const [anchors, setAnchors] = useState<Anchor[]>(() => loadAnchors('USD'))
   const [anchorText, setAnchorText] = useState<Record<string, string>>({})
   const [read, setRead] = useState<ReadState>({ s: 'idle' })
@@ -49,7 +50,15 @@ export default function App() {
   const [pasted, setPasted] = useState('')
   const [addToBasket, setAddToBasket] = useState(false)
   const [checkOpen, setCheckOpen] = useState(false)
-  const [dialog, setDialog] = useState<'how' | 'yard' | null>(null)
+  const [dialog, setDialog] = useState<'how' | 'yard' | 'camera' | null>(null)
+  /** bumped when a new answer arrives (a read, an example, a new question), so its picture builds once; typing does not replay it */
+  const [buildKey, setBuildKey] = useState(0)
+  /** size of the last photo that left the device, for the privacy meter */
+  const [sentBytes, setSentBytes] = useState<number | null>(null)
+  const [counting, setCounting] = useState(false)
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 900px)').matches)
+  const countRun = useRef(0)
+  const lastPhotoBytes = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const stageRef = useRef<HTMLElement>(null)
 
@@ -61,6 +70,13 @@ export default function App() {
       // Private by default wherever the device can actually do the reading itself.
       setKeepOnDevice(status === 'available')
     })
+  }, [])
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 900px)')
+    const on = () => setNarrow(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
   }, [])
 
   const deviceReady = device === 'available'
@@ -99,6 +115,8 @@ export default function App() {
     setKind(r.kind)
     setUnsure(new Set(r.unsure))
     setReadSource(result.source)
+    setSentBytes(result.source === 'cloud' && from === 'photo' ? lastPhotoBytes.current : null)
+    setBuildKey((k) => k + 1)
     setRead({ s: 'idle' })
     // Anything the reader was unsure of needs the person's eyes: open the check panel for them.
     setCheckOpen(r.unsure.length > 0)
@@ -116,6 +134,7 @@ export default function App() {
       return
     }
     setPhotoUrl(URL.createObjectURL(photo))
+    lastPhotoBytes.current = photo.size
     setRead({ s: 'reading', what: keepOnDevice ? 'Reading the photo on this device' : 'Reading the photo' })
     try {
       finishRead(await readPhoto(photo, { keepOnDevice, deviceReady }), 'photo')
@@ -173,14 +192,69 @@ export default function App() {
   }
 
   function speak() {
+    stopCounting()
     if (!spoken || !('speechSynthesis' in window)) return
     window.speechSynthesis.cancel()
     window.speechSynthesis.speak(new SpeechSynthesisUtterance(spoken))
   }
 
   function pickKind(next: Kind) {
+    stopCounting()
     setKind(next)
     setUnsure(new Set())
+    setBuildKey((k) => k + 1)
+  }
+
+  function fillExample() {
+    stopCounting()
+    clearPhoto()
+    setUnsure(new Set())
+    edit(example.fill(draft))
+    setBuildKey((k) => k + 1)
+  }
+
+  function toggleItem(index: number) {
+    const items = draft.total.items.map((it, i) => (i === index ? { ...it, off: !it.off } : it))
+    edit({ ...draft, total: { ...draft.total, items } })
+  }
+
+  function stopCounting() {
+    countRun.current++
+    setCounting(false)
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    stageRef.current?.querySelectorAll('.beat-on').forEach((el) => el.classList.remove('beat-on'))
+  }
+
+  /**
+   * "Count with me": step through the picture one piece at a time, ringing each
+   * piece and saying it aloud. The digits on screen never move or change; only a
+   * ring travels. Pressing the button again stops it.
+   */
+  async function countWithMe() {
+    if (counting) { stopCounting(); return }
+    const beats = [...(stageRef.current?.querySelectorAll<HTMLElement>('[data-say]') ?? [])].slice(0, 40)
+    if (beats.length === 0) return
+    const run = ++countRun.current
+    setCounting(true)
+    const canSpeak = 'speechSynthesis' in window
+    if (canSpeak) window.speechSynthesis.cancel()
+    for (const el of beats) {
+      if (countRun.current !== run) return
+      el.classList.add('beat-on')
+      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      await new Promise<void>((done) => {
+        // Each beat lasts at least 650 ms, and waits for the spoken word to finish.
+        const least = new Promise<void>((r) => setTimeout(r, 650))
+        if (!canSpeak) { void least.then(done); return }
+        const u = new SpeechSynthesisUtterance(el.dataset.say!)
+        u.rate = 0.9
+        const spoken = new Promise<void>((r) => { u.onend = () => r(); u.onerror = () => r(); setTimeout(r, 4000) })
+        window.speechSynthesis.speak(u)
+        void Promise.all([least, spoken]).then(() => done())
+      })
+      el.classList.remove('beat-on')
+    }
+    if (countRun.current === run) setCounting(false)
   }
 
   function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -208,6 +282,9 @@ export default function App() {
   const busy = read.s === 'reading'
   const canRead = firebaseConfigured && !busy
   const example = EXAMPLES.find((x) => x.kind === kind)!
+  // On a narrow screen the boxes fold away, but never while there is nothing to show: then they are the next step.
+  const checkShown = !narrow || checkOpen || !told
+  const checkTitle = photoUrl ? 'Check the numbers against your photo' : 'Check or change the numbers'
 
   return (
     <div className="app">
@@ -220,7 +297,7 @@ export default function App() {
           <label className={`lock${deviceReady ? '' : ' lock-off'}`} title={deviceReady ? undefined : 'This device cannot read by itself yet'}>
             <input type="checkbox" checked={keepOnDevice && deviceReady} disabled={!deviceReady} onChange={(e) => setKeepOnDevice(e.target.checked)} />
             <span className="lock-track" aria-hidden="true" />
-            <span className="lock-text">Keep it on this device</span>
+            <span className="lock-text"><span className="lock-long">Keep it on this device</span><span className="lock-short">On this device</span></span>
           </label>
           <button type="button" className="text-btn" onClick={() => setDialog('how')}>How it works</button>
         </div>
@@ -234,15 +311,15 @@ export default function App() {
             ref={fileInput} type="file" accept="image/*" capture="environment" hidden
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void onPhoto(f); e.target.value = '' }}
           />
-          <button type="button" className="btn btn-primary" disabled={!canRead} onClick={() => fileInput.current?.click()}>
+          <button type="button" className="btn btn-primary" disabled={!canRead} onClick={() => setDialog('camera')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-            Photo of a tag, receipt or bill
+            Show it a bill, receipt or tag
           </button>
           <div className="say">
             <label htmlFor="say" className="sr-only">Or type what you see</label>
             <input id="say" value={pasted} onChange={(e) => setPasted(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void onPaste()}
-              placeholder="or type it: Jacket was $40, now 30% off" disabled={!canRead} />
+              placeholder="or type it: Gas bill $61.30 due 5 December" disabled={!canRead} />
             <button type="button" className="btn" disabled={!canRead || !pasted.trim()} onClick={() => void onPaste()}>Read</button>
           </div>
           <p className="privacy">
@@ -276,14 +353,19 @@ export default function App() {
 
         <div className="work">
           <section id="stage" role="tabpanel" aria-labelledby={`tab-${kind}`} className={`stage${told?.tone === 'warn' ? ' stage-warn' : ''}`} ref={stageRef}>
-            {told ? (
+            {read.s === 'reading' && photoUrl ? (
+              <div className="freeze">
+                <div className="freeze-frame"><img src={photoUrl} alt="The photo being read" /><span className="scan" aria-hidden="true" /></div>
+                <p className="freeze-text">{read.what}…</p>
+              </div>
+            ) : told ? (
               <>
                 <div aria-live="polite" aria-atomic="true" className="say-it">
                   <p className="headline">{told.headline}</p>
                   <p className="detail">{told.detail}</p>
                   {told.notes.map((n, i) => <p key={i} className={`fact fact-${n.tone}`}>{n.tone === 'warn' && <b>Check: </b>}{n.text}</p>)}
                 </div>
-                <Picture answer={told.answer} currency={draft.currency} spoken={spoken} />
+                <Picture key={buildKey} answer={told.answer} currency={draft.currency} spoken={spoken} onToggleItem={toggleItem} />
                 {told.anchor && told.anchorAmount !== undefined && (
                   <Yardstick match={told.anchor} amount={formatMoney(told.anchorAmount, draft.currency)} onEdit={() => setDialog('yard')} />
                 )}
@@ -292,9 +374,11 @@ export default function App() {
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z" /><path d="M16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11" /></svg>
                     Hear it
                   </button>
-                  <p className="trail">
-                    Numbers {readSource === 'hand' ? 'typed by you' : readSource === 'device' ? 'read on this device' : 'read in the cloud'}. Sums done by plain code, not AI.
-                  </p>
+                  <button type="button" className="btn btn-quiet" aria-pressed={counting} onClick={() => void countWithMe()}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h3v10H5zM10.5 7h3v10h-3zM16 7h3v10h-3z" /></svg>
+                    {counting ? 'Stop counting' : 'Count with me'}
+                  </button>
+                  <Meter source={readSource} sentBytes={sentBytes} />
                 </div>
               </>
             ) : (
@@ -302,18 +386,22 @@ export default function App() {
                 <svg viewBox="0 0 120 60" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <rect key={i} x={2 + i * 12} y="14" width="9" height="32" rx="2" />)}</svg>
                 <p className="empty-title">Nothing to show yet</p>
                 <p aria-live="polite">{outcome.need ?? 'Fill in the numbers, or use the example.'}</p>
-                <button type="button" className="btn" onClick={() => { clearPhoto(); setUnsure(new Set()); edit(example.fill(draft)) }}>Show me an example</button>
+                <button type="button" className="btn" onClick={fillExample}>Show me an example</button>
               </div>
             )}
           </section>
 
-          <section className={`check${checkOpen ? ' check-open' : ''}`} aria-labelledby="check-h">
-            <h2 id="check-h">
-              <button type="button" className="check-toggle" aria-expanded={checkOpen} aria-controls="check-body" onClick={() => setCheckOpen((o) => !o)}>
-                {photoUrl ? 'Check the numbers against your photo' : 'Check or change the numbers'}
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-              </button>
-            </h2>
+          <section className={`check${checkShown ? ' check-open' : ''}`} aria-labelledby="check-h">
+            {narrow ? (
+              <h2 id="check-h">
+                <button type="button" className="check-toggle" aria-expanded={checkShown} aria-controls="check-body" onClick={() => setCheckOpen(!checkShown)}>
+                  {checkTitle}
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+              </h2>
+            ) : (
+              <h2 id="check-h" className="check-title">{checkTitle}</h2>
+            )}
             <div id="check-body" className="check-body">
               {photoUrl && (
                 <div className={`photo${photoBig ? ' photo-big' : ''}`}>
@@ -333,7 +421,7 @@ export default function App() {
                   <span><strong>Keep adding to this list</strong><span>Each new photo or sentence adds its prices here, so you can go round the shop item by item.</span></span>
                 </label>
               )}
-              <button type="button" className="text-btn" onClick={() => { clearPhoto(); setUnsure(new Set()); edit(example.fill(draft)) }}>Fill in an example</button>
+              <button type="button" className="text-btn" onClick={fillExample}>Fill in an example</button>
             </div>
           </section>
         </div>
@@ -342,6 +430,8 @@ export default function App() {
       <footer className="foot">
         NumberLens is an aid, not advice. Check important amounts with someone you trust. Open source under Apache 2.0.
       </footer>
+
+      <Camera key={dialog === 'camera' ? 'on' : 'off'} open={dialog === 'camera'} onClose={() => setDialog(null)} onPhoto={(b) => { setDialog(null); void onPhoto(b) }} onChoose={() => { setDialog(null); fileInput.current?.click() }} />
 
       <Modal open={read.s === 'consent'} onClose={() => setRead({ s: 'idle' })} title="This device can’t read this photo by itself" alert>
         <p>NumberLens can send this one photo to Google’s cloud to be read. NumberLens does not keep it. For private papers, typing the numbers in is safer.</p>
@@ -393,15 +483,92 @@ function Modal({ open, onClose, title, alert, wide, children }: { open: boolean;
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    if (open && !el.open) el.showModal()
+    if (open && !el.open) {
+      el.showModal()
+      // Start at the top, on the heading, not on the first button at the bottom of a long dialog.
+      el.scrollTop = 0
+      el.querySelector<HTMLElement>('h2')?.focus()
+    }
     if (!open && el.open) el.close()
   }, [open])
   return (
     <dialog ref={ref} className={`modal${wide ? ' modal-wide' : ''}`} role={alert ? 'alertdialog' : undefined} aria-labelledby={id}
       onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose() }}>
-      <h2 id={id}>{title}</h2>
+      <h2 id={id} tabIndex={-1}>{title}</h2>
       {children}
     </dialog>
+  )
+}
+
+/** Where the numbers came from, drawn as two places with one lit. The hybrid split, made visible. */
+function Meter({ source, sentBytes }: { source: Source | 'hand'; sentBytes: number | null }) {
+  const text = source === 'device' ? 'Read on this device. Nothing was uploaded.'
+    : source === 'cloud' ? `Read in Google’s cloud.${sentBytes ? ` One photo was sent (${Math.max(1, Math.round(sentBytes / 1024))} KB).` : ' Your text was sent.'}`
+      : 'Typed by you. Nothing was read or sent.'
+  return (
+    <div className="meter">
+      <div className="meter-path" aria-hidden="true">
+        <span className={`node${source !== 'cloud' ? ' node-on' : ''}`}>
+          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>This device
+        </span>
+        <span className={`wire${source === 'cloud' ? ' wire-on' : ''}`} />
+        <span className={`node${source === 'cloud' ? ' node-on node-cloud' : ''}`}>
+          <svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 010-8 5.5 5.5 0 0110.6 1.5A3.5 3.5 0 0117 18z" /></svg>Cloud
+        </span>
+      </div>
+      <p className="meter-text">{text} Sums done by plain code, not AI.</p>
+    </div>
+  )
+}
+
+/**
+ * A live viewfinder. Tapping the shutter freezes the frame at once, so a
+ * shaky hand does not blur it. If the camera cannot be used, or the person
+ * prefers, a photo can be chosen instead.
+ */
+function Camera({ open, onClose, onPhoto, onChoose }: { open: boolean; onClose: () => void; onPhoto: (photo: Blob) => void; onChoose: () => void }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const canUseCamera = Boolean(navigator.mediaDevices?.getUserMedia)
+  const [state, setState] = useState<'starting' | 'live' | 'blocked'>(canUseCamera ? 'starting' : 'blocked')
+  useEffect(() => {
+    if (!open || !canUseCamera) return
+    let stream: MediaStream | null = null
+    let gone = false
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false })
+      .then((s) => {
+        if (gone) { s.getTracks().forEach((t) => t.stop()); return }
+        stream = s
+        if (video.current) { video.current.srcObject = s; void video.current.play().catch(() => {}) }
+        setState('live')
+      })
+      .catch(() => setState('blocked'))
+    return () => { gone = true; stream?.getTracks().forEach((t) => t.stop()) }
+  }, [open, canUseCamera])
+
+  function shoot() {
+    const v = video.current
+    if (!v || !v.videoWidth) return
+    const canvas = document.createElement('canvas')
+    canvas.width = v.videoWidth
+    canvas.height = v.videoHeight
+    canvas.getContext('2d')!.drawImage(v, 0, 0)
+    canvas.toBlob((b) => { if (b) onPhoto(b) }, 'image/jpeg', 0.92)
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Point at the numbers" wide>
+      <div className="finder">
+        {state !== 'blocked' && <video ref={video} playsInline muted aria-label="Camera view" />}
+        {state === 'starting' && <p className="finder-note">Starting the camera…</p>}
+        {state === 'blocked' && <p className="finder-note">The camera is not available here. You can choose a photo instead.</p>}
+        {state === 'live' && <span className="finder-frame" aria-hidden="true" />}
+      </div>
+      <div className="finder-actions">
+        <button type="button" className="shutter" disabled={state !== 'live'} onClick={shoot} aria-label="Take the photo"><span /></button>
+        <button type="button" className="btn" onClick={onChoose}>Choose a photo instead</button>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      </div>
+    </Modal>
   )
 }
 
