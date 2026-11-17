@@ -16,6 +16,16 @@ import realPoland from '../../test-images/real/receipt-poland.jpg'
 import realChicken from '../../test-images/real/shelf-chicken.jpg'
 import realCola from '../../test-images/real/shelf-cola.jpg'
 import realKleenex from '../../test-images/real/shelf-kleenex.jpg'
+import blindSecaucus from '../../test-images/blind/board-secaucus.jpg'
+import blindUkStation from '../../test-images/blind/board-uk-station.jpg'
+import blindKorea from '../../test-images/blind/receipt-korea.jpg'
+import blindNlCafe from '../../test-images/blind/receipt-nl-cafe.jpg'
+import blindNlRestaurant from '../../test-images/blind/receipt-nl-restaurant.jpg'
+import blindNlToys from '../../test-images/blind/receipt-nl-toys.jpg'
+import blindSwiss from '../../test-images/blind/receipt-swiss-hotel.jpg'
+import blindConsole from '../../test-images/blind/tag-console.jpg'
+import blindGame from '../../test-images/blind/tag-game.jpg'
+import blindShoes from '../../test-images/blind/tag-shoes.jpg'
 
 /**
  * Evaluation cases. Each one says what a correct read looks like; `check`
@@ -129,4 +139,23 @@ export const CASES: Case[] = [
   { id: 'R08 platform screen, Ontario, two departure times', input: { image: realKitchener }, check: board(['11:05', '11:10'], '10:54') },
   { id: 'R09 platform sign, Penzance, at night', input: { image: realPenzance }, check: board(['23:45'], '23:10') },
   { id: 'R10 platform sign, Paddington, two trains listed', input: { image: realPaddington }, check: board(['21:45'], '21:14') },
+  // BLIND SET. These ten photographs were chosen and their answers written down AFTER the reading
+  // code and prompt were frozen (commit 813b685), and nothing was changed in response to the results.
+  { id: 'B01 price sign with a gift-card offer, 59.99', input: { image: blindGame }, check: adds(5999, false) },
+  { id: 'B02 price sign, 399.99', input: { image: blindConsole }, check: adds(39999, false) },
+  { id: 'B03 handwritten-style price card, 20 euro', input: { image: blindShoes }, check: adds(2000, false) },
+  { id: 'B04 departures screen, five trains, clock 6:51', input: { image: blindSecaucus }, check: board(['6:46', '6:49', '6:51', '6:55', '6:56'], '6:51') },
+  { id: 'B05 station departure screens, clock 07:02', input: { image: blindUkStation }, check: board(['07:01', '07:03', '07:06', '07:07', '07:10', '07:11', '07:12', '07:15', '07:18', '07:20', '07:23', '07:26', '07:29', '07:32'], '07:02') },
+  { id: 'B06 restaurant receipt, Switzerland, 4 lines', input: { image: blindSwiss }, check: adds(5450) },
+  { id: 'B07 card slip showing only a total, 29.65', input: { image: blindNlRestaurant }, check: adds(2965, false) },
+  { id: 'B08 toy shop receipt, "14% off, from 3.95 for 3.40"', input: { image: blindNlToys }, check: (r) => {
+    // Right either as the price paid, or as a reduction from 3.95 that leaves 3.40.
+    if (r?.kind === 'discount') {
+      const pay = r.now ? cents(r.now) : Math.round((cents(r.price) ?? 0) * (1 - Number(r.percentOff) / 100))
+      return want(cents(r.price) === 395 && pay === 340, `was ${r.price || '?'}, pays ${pay ?? '?'}`)
+    }
+    return adds(340, false)(r)
+  } },
+  { id: 'B09 restaurant receipt, Korea, 5 lines, tax shown as included', input: { image: blindKorea }, check: adds(7600000) },
+  { id: 'B10 card slip showing only a total, 15.20', input: { image: blindNlCafe }, check: adds(1520, false) },
 ]

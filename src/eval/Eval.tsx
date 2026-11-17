@@ -51,8 +51,8 @@ export function Eval() {
     return ms.length ? `${(ms[Math.floor(ms.length / 2)] / 1000).toFixed(1)} s` : '-'
   }
   const summary = {
-    cloud: { text: score('cloud', 'T'), synthetic: score('cloud', 'P'), real: score('cloud', 'R'), median: median('cloud') },
-    device: { text: score('device', 'T'), synthetic: score('device', 'P'), real: score('device', 'R'), median: median('device') },
+    cloud: { text: score('cloud', 'T'), synthetic: score('cloud', 'P'), real: score('cloud', 'R'), blind: score('cloud', 'B'), median: median('cloud') },
+    device: { text: score('device', 'T'), synthetic: score('device', 'P'), real: score('device', 'R'), blind: score('device', 'B'), median: median('device') },
   }
 
   return (
