@@ -45,7 +45,9 @@ Android matters for more than the platform count. A phone is where receipts and 
 
   - A photo taken with the in-app camera viewfinder (an order receipt for a pair of headphones) was read on-device in about 6 seconds: one item and a tax line, adding up to the receipt's printed total of $45.65.
 
-**Not yet tested on Android:** sharing a photo from the gallery through the system share sheet (the three photographs above were fed in through a debug hook), the model download on a phone that does not have it yet, a release build with Play Integrity, and any measured accuracy beyond these three photos.
+  - A photo picked from the phone's gallery (the Swiss receipt again) was read on-device and gave the same correct CHF 54.50.
+
+**Not yet tested on Android:** the model download on a phone that does not have it yet, a release build with Play Integrity, and any measured accuracy beyond these three photos.
 
 ## How it differs from asking a chatbot or a search engine
 
