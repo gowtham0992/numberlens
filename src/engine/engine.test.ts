@@ -354,6 +354,9 @@ describe('tell: the answer in words', () => {
   it('checks the lines against the receipt’s printed total', () => {
     const d = emptyDraft()
     d.total = { items: [{ label: 'Milk', amount: '3.49' }, { label: 'Eggs', amount: '5.10' }], have: '', taxPercent: '', printedTotal: '26.69' }
-    expect(tell('total', d, anchors, TODAY).told!.notes[0]).toMatchObject({ tone: 'warn' })
+    const told = tell('total', d, anchors, TODAY).told!
+    expect(told.notes[0]).toMatchObject({ tone: 'warn' })
+    // The receipt's own total is what was charged, so that is the answer.
+    expect(told.headline).toBe('It comes to $26.69')
   })
 })

@@ -250,7 +250,12 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     if (taxText && !(tax >= 0 && tax <= 50)) problems['total.taxPercent'] = 'Type a number from 0 to 50'
     if (items.length === 0) return none(aside.length ? 'Everything is set aside. Tap an item to put it back.' : 'Add at least one price.')
     if (items.reduce((x, i) => x + i.amount, 0) <= 0) return none('The discounts here are as big as the prices. Check the list for a wrong minus sign.')
-    const r = total(items, have, taxText && !problems['total.taxPercent'] ? tax : 0)
+    const summed = total(items, have, taxText && !problems['total.taxPercent'] ? tax : 0)
+    // When a receipt prints its own total and the lines read from it do not add up to it, the printed
+    // total is the amount that was actually charged. Answer with that, and say the lines need a look.
+    const printedTotal = d.total.printedTotal.trim() ? parseMoney(d.total.printedTotal) : null
+    const disagrees = printedTotal !== null && printedTotal > 0 && aside.length === 0 && Math.abs(printedTotal - summed.total) > 1
+    const r = disagrees ? { ...total([{ label: 'Receipt total', amount: printedTotal }], have), subtotal: printedTotal } : summed
     const anchor = bestAnchor(r.total, anchors)
     const notes: Told['notes'] = []
     if (aside.length) notes.push({ text: `${aside.length === 1 ? `${aside[0].label} is` : `${aside.length} things are`} set aside and not counted.`, tone: 'ok' })
@@ -260,14 +265,14 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     }
     const printed = d.total.printedTotal.trim() ? parseMoney(d.total.printedTotal) : null
     if (printed !== null && printed > 0 && aside.length === 0) {
-      notes.push(Math.abs(printed - r.total) <= 1
+      notes.push(!disagrees
         ? { text: `This matches the total printed on the receipt.`, tone: 'ok' }
-        : { text: `The receipt says ${m(printed)}, but these lines add up to ${m(r.total)}. A line may be missing or misread.`, tone: 'warn' })
+        : { text: `That is the total printed on the receipt. The lines read from it add up to ${m(summed.total)}, so one is misread or missing. Check the list.`, tone: 'warn' })
     }
     // What to hand over: for the whole total when there is enough (or no amount given).
     const cash = r.have === undefined || r.enough ? cashPlan(r.total, d.currency) : null
     const answer: Answer = { kind, items, lines, r, cash }
-    const count = `${items.length} ${items.length === 1 ? 'thing' : 'things'} added up.`
+    const count = disagrees ? 'Taken from the receipt’s own total.' : `${items.length} ${items.length === 1 ? 'thing' : 'things'} added up.`
     if (r.have === undefined) {
       return { problems, told: { answer, tone: 'ok', notes, headline: `It comes to ${m(r.total)}`, detail: count, anchorAmount: r.total, anchor } }
     }

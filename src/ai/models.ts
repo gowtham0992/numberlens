@@ -163,7 +163,7 @@ time - when something leaves, starts or happens. Fields: label, targetTime, nowT
 bill - a bill, invoice or letter asking for one payment by a date. Fields: label, currency, amountDue, dueDate, minimumDue.
 none - nothing a person would need help with.
 
-Rules: copy every figure exactly as written. Fill EVERY field: use "" (or 0 for percentOff, [] for items) for a field that does not apply or cannot be read. Always give the currency when a currency sign or code is shown ($ alone is USD). For total, list the things bought, and list any tax or tip line as an item too; do NOT list subtotal, total, cash, card or change lines as items. printedTotal is the FINAL amount to pay, after tax, never the subtotal. '3 for $5' or '2 for £3' is a multi-buy price: that is compare (quantity 3, unit item), never discount. A label with just one price is total with one item, not none.
+Rules: copy every figure exactly as written. Fill EVERY field: use "" (or 0 for percentOff, [] for items) for a field that does not apply or cannot be read. Always give the currency when a currency sign or code is shown ($ alone is USD). For total, list the things bought, and list any tax or tip line as an item too; do NOT list subtotal, total, cash, card or change lines as items. printedTotal is the FINAL amount to pay, after tax, never the subtotal. A line like '2 x Latte à 4.50 ... 9.00' costs 9.00: give the line's own total (usually the last number on the line), not the price of one. '3 for $5' or '2 for £3' is a multi-buy price: that is compare (quantity 3, unit item), never discount. A label with just one price is total with one item, not none.
 
 Examples:
 ${EXAMPLES}`
