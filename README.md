@@ -43,7 +43,9 @@ Android matters for more than the platform count. A phone is where receipts and 
   - Three real photographs were read on the phone with `ONLY_ON_DEVICE`, each in about 6 seconds and each served on-device: a Swiss restaurant receipt (CHF 54.50, matching its printed total), an Italian supermarket receipt (€11.85, matching), and a station sign at night (35 minutes from 11:10 pm to 11:45 pm).
   - The first attempt at the Swiss receipt took the price of one coffee instead of the line's total. The lines then disagreed with the printed total, and the app said so. Two changes followed: the prompt now asks for each line's own total, and when lines disagree with a receipt's printed total the answer is the printed total, with a note to check the list. So that receipt is not a blind result.
 
-**Not yet tested on Android:** the camera viewfinder, sharing a photo from the gallery through the system share sheet (the photos above were fed in through a debug hook), the model download on a phone that does not have it yet, a release build with Play Integrity, and any measured accuracy beyond these three photos.
+  - A photo taken with the in-app camera viewfinder (an order receipt for a pair of headphones) was read on-device in about 6 seconds: one item and a tax line, adding up to the receipt's printed total of $45.65.
+
+**Not yet tested on Android:** sharing a photo from the gallery through the system share sheet (the three photographs above were fed in through a debug hook), the model download on a phone that does not have it yet, a release build with Play Integrity, and any measured accuracy beyond these three photos.
 
 ## How it differs from asking a chatbot or a search engine
 
