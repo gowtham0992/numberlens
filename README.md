@@ -48,7 +48,9 @@ Android matters for more than the platform count. A phone is where receipts and 
 
   - A photo picked from the phone's gallery (the Swiss receipt again) was read on-device and gave the same correct CHF 54.50.
 
-**Not yet tested on Android:** sharing a photo in from another app's share menu, the model download on a phone that does not have it yet, a release build with Play Integrity, Android's text-to-speech (it is wired in but has not been listened to), and the Back button closing dialogs.
+  - Tried by hand on the phone and working: "Hear it" through Android's text-to-speech, the Back button closing an open dialog, and sharing a photo in from Google Photos.
+
+**Not yet tested on Android:** the model download on a phone that does not have it yet, and a release build with Play Integrity.
 
 ## How it differs from asking a chatbot or a search engine
 
