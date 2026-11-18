@@ -138,6 +138,26 @@ So on unseen photos the app is right about half the time in the cloud and about 
 
 Three of those failures have since been fixed in code (total-only slips, the "6 51" clock, and tax lines in any language, by keeping the leading lines when what follows them is itself a breakdown of the printed total). **Those fixes have not been re-scored as a blind test, because the test is no longer blind.** A fair new score needs new photos.
 
+### On a phone: Gemini Nano 4 on a Pixel 11 Pro
+
+All 26 test photographs were run through the Android app on a real Pixel 11 Pro, in `ONLY_ON_DEVICE` mode, three times each (78 reads). The raw model outputs are saved in [`eval-results/pixel-11-pro-on-device.json`](eval-results/pixel-11-pro-on-device.json) and scored by [`src/eval/phone.test.ts`](src/eval/phone.test.ts) with the same checks as everything else (`npm test` prints the table).
+
+| Photos, 3 runs each | Right | Declined or flagged | Wrong answer shown |
+|---|---|---|---|
+| Synthetic (6 photos, 18 reads) | 18 | 0 | 0 |
+| Development photos (10 photos, 30 reads) | 24 | 3 | 3 |
+| Former blind photos (10 photos, 30 reads) | 20 | 4 | 6 |
+
+Every one of the 78 reads was served on the phone. A read took about 6 seconds.
+
+What this does and does not show:
+
+- **The phone's model is clearly stronger than the one in desktop Chrome** on these photos, and it gave the same answer on all three runs for every photo. The only run-to-run difference was one read that Android blocked because the app briefly lost the foreground.
+- **This is not a blind score.** Three fixes were made after the blind test above (card slips with only a total, the "6 51" clock, tax lines in any language) and one more after the first phone read (use each line's total, not a unit price). All ten "former blind" photos had been seen before this run. It measures the phone on photos the app has been improved against.
+- **The cloud and desktop-Chrome paths have not been re-run on this version of the code**, so the earlier 5 / 10 and 2 to 4 / 10 are not a like-for-like comparison with this table.
+- **Where it is still wrong: busy departure screens.** All nine wrong answers are on three station photos. On one it took the station clock for the departure time; on one it read the clock as 6:49 instead of 6:51; on one it read the departure correctly but not the clock (the app then uses the phone's own time, which is right when the photo has just been taken, and wrong for an old photo). Single signs and receipts were read correctly or declined.
+- **Declined:** a Polish receipt with a discount line, and a Korean receipt, were flagged as not adding up on every run.
+
 The earlier, easier sets, for comparison:
 
 | Path | Typed text (16) | Synthetic images (6) | Development photos (10) | Median time |
@@ -214,7 +234,7 @@ npm run build    # production build
 ## Status and honest limits
 
 - It has not yet been tried by people with dyscalculia. The design choices (pictures before digits, a typeface with distinct numerals, no model-written numbers) are informed guesses until it has.
-- On unseen real photos it is right about half the time in the cloud and a third of the time on-device (see above). It is far better on typed sentences.
+- On unseen real photos the web app was right about half the time in the cloud and a third of the time on-device in desktop Chrome. On a Pixel 11 Pro the on-device model did much better on the same photos (see above), but that run was not blind. Busy departure screens are still read wrongly.
 - On-device reading needs desktop Chrome. On a phone, the same code uses the cloud, with consent for each photo. That is the wrong way round for a shop or a bus stop, and it is a limit of where the on-device model runs today. The honest fit for on-device today is private papers read at a computer.
 - An on-device read takes about 7 seconds on a recent laptop, and the first one in a session is slower while the model loads.
 - The cloud model's free tier allows 15 reads a minute. When that is used up the app says the cloud reader is busy.

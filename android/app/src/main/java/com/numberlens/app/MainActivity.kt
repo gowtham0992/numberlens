@@ -69,6 +69,9 @@ class MainActivity : ComponentActivity() {
     private var fileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingCamera: PermissionRequest? = null
 
+    /** Debug builds only: the test photo being read, so its raw model output can be logged for scoring. */
+    private var debugPhotoName: String? = null
+
     /** One model instance per (mode, cloud model): the SDK fixes both when the instance is made. */
     private val models = HashMap<String, GenerativeModel>()
 
@@ -189,8 +192,10 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra("debugPhoto")
             val file = java.io.File(filesDir, java.io.File(name).name)
             if (file.exists()) {
+                debugPhotoName = file.name
                 val data = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-                web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, \"image/jpeg\")", null)
+                val mime = if (file.name.endsWith(".png")) "image/png" else "image/jpeg"
+                web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, ${JSONObject.quote(mime)})", null)
             }
             return
         }
@@ -330,11 +335,17 @@ class MainActivity : ComponentActivity() {
                     })
                     val onDevice = response.inferenceSource == InferenceSource.ON_DEVICE
                     Log.i(TAG, "read mode=$modeName image=${bitmap != null} served=${if (onDevice) "device" else "cloud"} chars=${response.text.orEmpty().length}")
+                    if (BuildConfig.DEBUG && bitmap != null) debugPhotoName?.let {
+                        Log.i(TAG, "RAW|$it|${if (onDevice) "device" else "cloud"}|${response.text.orEmpty().replace('\n', ' ')}")
+                        debugPhotoName = null
+                    }
                     reply.put("ok", true).put("text", response.text.orEmpty()).put("source", if (onDevice) "device" else "cloud")
                 } catch (e: FirebaseAIOnDeviceNotAvailableException) {
+                    if (BuildConfig.DEBUG) debugPhotoName?.let { Log.i(TAG, "RAW|$it|error|device_missing"); debugPhotoName = null }
                     reply.put("ok", false).put("error", "device_missing")
                 } catch (e: Exception) {
                     Log.e(TAG, "read failed", e)
+                    if (BuildConfig.DEBUG) debugPhotoName?.let { Log.i(TAG, "RAW|$it|error|${(e.message ?: e.javaClass.simpleName).replace('\n', ' ').take(200)}"); debugPhotoName = null }
                     reply.put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
                 }
                 settle(id, reply)
