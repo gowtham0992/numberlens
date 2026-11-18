@@ -1,5 +1,7 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
     id("com.google.gms.google-services")
 }
 
@@ -35,6 +37,13 @@ dependencies {
     // App Check is required by Firebase AI Logic: debug provider while developing, Play Integrity in release.
     implementation("com.google.firebase:firebase-appcheck-debug:20.1.0")
     implementation("com.google.firebase:firebase-appcheck-playintegrity:20.1.0")
+
+    // Structured output on both paths: the schema is generated from Reading.kt.
+    ksp("com.google.firebase:firebase-ai-ksp-processor:17.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    // Remote Config: the cloud model name and the cloud-photo kill switch, the same keys as on the web.
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-config")
 
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")

@@ -2,6 +2,7 @@ package com.numberlens.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -9,8 +10,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
 import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
@@ -46,16 +50,31 @@ import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.initialize
+import com.google.firebase.remoteconfig.remoteConfig
+import com.google.firebase.remoteconfig.remoteConfigSettings
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import org.json.JSONObject
 
 /**
  * NumberLens for Android.
  *
- * The screen is the same shared interface as the web app, loaded from this
- * app's own files. Everything that touches a model happens here in Kotlin,
- * through the Firebase AI Logic Android SDK: Gemini Nano on the phone
- * (through AICore) or Gemini in the cloud.
+ * The screen is the shared interface, loaded from this app's own files.
+ * Everything that needs the phone happens here in Kotlin:
+ *
+ *  - every model call, through the Firebase AI Logic Android SDK: Gemini Nano
+ *    on the phone (through AICore) or Gemini in the cloud, with the output
+ *    constrained to the schema generated from [Reading];
+ *  - App Check (Play Integrity) and Remote Config;
+ *  - the on-device model's status and download;
+ *  - speech, through Android's own text-to-speech;
+ *  - the camera permission, the photo picker, photos shared from other apps,
+ *    and the Back button.
  *
  * The shared code decides WHICH inference mode a read uses (its routing
  * table is the single source of truth, shown to the user as "How it works")
@@ -69,18 +88,17 @@ class MainActivity : ComponentActivity() {
     private var fileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingCamera: PermissionRequest? = null
 
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
     /** Debug builds only: the test photo being read, so its raw model output can be logged for scoring. */
     private var debugPhotoName: String? = null
 
-    /** One model instance per (mode, cloud model): the SDK fixes both when the instance is made. */
+    /** One model instance per (mode, cloud model, on-device option): the SDK fixes all three when it is made. */
     private val models = HashMap<String, GenerativeModel>()
 
-    /**
-     * Which on-device model to ask for. PREVIEW is Gemini Nano 4; it needs the phone to be enrolled
-     * in the AICore developer preview. If it is not there, STABLE (the phone's released Nano) is used.
-     * Settled once, the first time the status is asked for.
-     */
-    private var modelOption: OnDeviceModelOption? = null
+    /** The on-device model in use, once one is known to be ready. See [deviceStatus]. */
+    private var readyOption: OnDeviceModelOption? = null
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         fileChooser?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
@@ -103,6 +121,19 @@ class MainActivity : ComponentActivity() {
             else PlayIntegrityAppCheckProviderFactory.getInstance()
         )
 
+        // Remote Config: the same two keys as the web app, so the cloud model and the
+        // cloud-photo kill switch can be changed for both platforms without a release.
+        Firebase.remoteConfig.apply {
+            setConfigSettingsAsync(remoteConfigSettings { minimumFetchIntervalInSeconds = if (BuildConfig.DEBUG) 60 else 3600 })
+            setDefaultsAsync(mapOf(KEY_CLOUD_MODEL to DEFAULT_CLOUD_MODEL, KEY_CLOUD_PHOTO to "true"))
+            fetchAndActivate()
+        }
+
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = Locale.getDefault()
+        }
+
         // The interface is served from the app's own assets under an https origin,
         // so the camera and other secure-context features work with no server at all.
         val assets = WebViewAssetLoader.Builder()
@@ -113,14 +144,23 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            // Only this app's own bundled pages are ever shown; nothing may reach files or content providers.
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.safeBrowsingEnabled = true
+
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     assets.shouldInterceptRequest(request.url)
 
-                // Links (the licence, the docs) open in the browser, not inside the app.
+                // The bridge below is only ever exposed to our own pages: anything else opens in the browser instead.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    if (request.url.host == APP_HOST) return false
-                    startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                    if (request.url.scheme == "https" && request.url.host == APP_HOST) return false
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                    } catch (e: ActivityNotFoundException) {
+                        Log.w(TAG, "nothing can open ${request.url.scheme} links")
+                    }
                     return true
                 }
 
@@ -130,7 +170,7 @@ class MainActivity : ComponentActivity() {
             }
             webChromeClient = object : WebChromeClient() {
                 // In debug builds, the interface's console goes to Logcat, so problems on a phone can be seen from a computer.
-                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                     if (BuildConfig.DEBUG) Log.d(TAG, "console: ${message.message().take(300)}")
                     return true
                 }
@@ -156,6 +196,7 @@ class MainActivity : ComponentActivity() {
             }
             addJavascriptInterface(Bridge(), "NumberLensAndroid")
         }
+
         // Android draws apps edge to edge. Keep the interface clear of the status bar,
         // the gesture bar and the keyboard by padding a frame around it.
         val frame = FrameLayout(this).apply {
@@ -169,9 +210,13 @@ class MainActivity : ComponentActivity() {
         }
         setContentView(frame)
 
+        // Back closes whatever is open in the interface first (a dialog, the camera, counting aloud).
+        // Only when nothing is open does it leave the app.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else finish()
+                web.evaluateJavascript("(window.__numberlens && window.__numberlens.back) ? window.__numberlens.back() : false") { handled ->
+                    if (handled != "true") moveTaskToBack(true)
+                }
             }
         })
 
@@ -184,30 +229,62 @@ class MainActivity : ComponentActivity() {
         deliverSharedPhoto(intent)
     }
 
+    override fun onDestroy() {
+        tts?.shutdown()
+        tts = null
+        pendingCamera?.deny()
+        web.removeJavascriptInterface("NumberLensAndroid")
+        web.destroy()
+        super.onDestroy()
+    }
+
+    // ---------- photos coming in from outside ----------
+
     /** A photo shared to the app from the gallery is handed to the interface as if it had just been taken. */
     private fun deliverSharedPhoto(intent: Intent?) {
         // Debug builds only: `--es debugPhoto name.jpg` reads a test photo from the app's own files folder,
         // so on-device photo reading can be exercised from a computer without tapping through the gallery.
-        if (BuildConfig.DEBUG) intent?.getStringExtra("debugPhoto")?.let { name ->
-            intent.removeExtra("debugPhoto")
-            val file = java.io.File(filesDir, java.io.File(name).name)
-            if (file.exists()) {
-                debugPhotoName = file.name
-                val data = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-                val mime = if (file.name.endsWith(".png")) "image/png" else "image/jpeg"
-                web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, ${JSONObject.quote(mime)})", null)
-            }
-            return
-        }
-        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("image/") != true) return
-        @Suppress("DEPRECATION")
-        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
-        intent.action = null // deliver once
+        val debugName = if (BuildConfig.DEBUG) intent?.getStringExtra("debugPhoto") else null
+        val shared = intent?.takeIf { it.action == Intent.ACTION_SEND && it.type?.startsWith("image/") == true }
+            ?.let { @Suppress("DEPRECATION") it.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }
+        if (debugName == null && shared == null) return
+        intent?.removeExtra("debugPhoto")
+        intent?.action = null // deliver once
+
         lifecycleScope.launch {
-            val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() ?: return@launch
-            val data = Base64.encodeToString(bytes, Base64.NO_WRAP)
-            val mime = contentResolver.getType(uri) ?: "image/jpeg"
-            web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, ${JSONObject.quote(mime)})", null)
+            // Reading and shrinking a photo is slow work: keep it off the screen's thread.
+            val jpeg = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = if (debugName != null) File(filesDir, File(debugName).name).readBytes()
+                    else contentResolver.openInputStream(shared!!)?.use { it.readBytes() }
+                    bytes?.let { shrinkToJpeg(it) }
+                }.getOrNull()
+            }
+            if (jpeg == null) {
+                Log.w(TAG, "the shared photo could not be opened")
+                return@launch
+            }
+            if (debugName != null) debugPhotoName = File(debugName).name
+            val data = withContext(Dispatchers.Default) { Base64.encodeToString(jpeg, Base64.NO_WRAP) }
+            web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, \"image/jpeg\")", null)
+        }
+    }
+
+    /**
+     * A phone photo can be 50 megapixels. Decode it at a fraction of that size (never the whole
+     * thing in memory) and re-encode as JPEG, so what crosses into the interface is small.
+     */
+    private fun shrinkToJpeg(bytes: ByteArray, maxSide: Int = 2048): ByteArray? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            bitmap.recycle()
+            out.toByteArray()
         }
     }
 
@@ -220,36 +297,46 @@ class MainActivity : ComponentActivity() {
         else -> InferenceMode.PREFER_ON_DEVICE
     }
 
-    private fun build(mode: InferenceMode, cloudModel: String, option: OnDeviceModelOption): GenerativeModel =
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = cloudModel,
-            // For the cloud model. Low temperature: this is copying figures, not writing.
-            generationConfig = generationConfig { temperature = 0f },
-            // For the on-device model.
-            onDeviceConfig = OnDeviceConfig(mode = mode, temperature = 0f, maxOutputTokens = 512, modelOption = option),
-        )
+    private fun cloudModel(): String = Firebase.remoteConfig.getString(KEY_CLOUD_MODEL).ifBlank { DEFAULT_CLOUD_MODEL }
 
-    private fun model(modeName: String, cloudModel: String): GenerativeModel {
-        val option = modelOption ?: OnDeviceModelOption.STABLE
-        return models.getOrPut("$modeName|$cloudModel|$option") { build(modeOf(modeName), cloudModel, option) }
+    private fun model(modeName: String, option: OnDeviceModelOption): GenerativeModel {
+        val cloud = cloudModel()
+        return models.getOrPut("$modeName|$cloud|$option") {
+            Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+                modelName = cloud,
+                // For the cloud model. Low temperature: this is copying figures, not writing.
+                generationConfig = generationConfig { temperature = 0f },
+                // For the on-device model.
+                onDeviceConfig = OnDeviceConfig(mode = modeOf(modeName), temperature = 0f, maxOutputTokens = 512, modelOption = option),
+            )
+        }
     }
 
+    private suspend fun statusOf(option: OnDeviceModelOption): OnDeviceModelStatus =
+        runCatching { model("only_on_device", option).onDeviceExtension?.checkStatus() }.getOrNull() ?: OnDeviceModelStatus.UNAVAILABLE
+
     /**
-     * Ask the phone which on-device model it has. Nano 4 (PREVIEW) is preferred; if the phone
-     * does not offer it, fall back to its released model (STABLE).
+     * Which on-device model to use, and whether it is ready.
+     *
+     * Gemini Nano 4 (PREVIEW) is preferred. But a model that is ready beats one that is not:
+     * if Nano 4 still needs downloading and the phone's released model (STABLE) is already there,
+     * the released one is used now. The choice is only fixed once the chosen model is ready, so a
+     * phone that gains Nano 4 later picks it up on the next start.
      */
-    private suspend fun deviceStatus(): OnDeviceModelStatus {
-        suspend fun statusOf(option: OnDeviceModelOption): OnDeviceModelStatus =
-            runCatching { build(InferenceMode.ONLY_ON_DEVICE, DEFAULT_CLOUD_MODEL, option).onDeviceExtension?.checkStatus() }
-                .getOrNull() ?: OnDeviceModelStatus.UNAVAILABLE
-        modelOption?.let { return statusOf(it) }
+    private suspend fun deviceStatus(): Pair<OnDeviceModelOption, OnDeviceModelStatus> {
+        readyOption?.let { return it to statusOf(it) }
         val preview = statusOf(OnDeviceModelOption.PREVIEW)
-        if (preview != OnDeviceModelStatus.UNAVAILABLE) {
-            modelOption = OnDeviceModelOption.PREVIEW
-            return preview
+        if (preview == OnDeviceModelStatus.AVAILABLE) {
+            readyOption = OnDeviceModelOption.PREVIEW
+            return OnDeviceModelOption.PREVIEW to preview
         }
-        modelOption = OnDeviceModelOption.STABLE
-        return statusOf(OnDeviceModelOption.STABLE)
+        val stable = statusOf(OnDeviceModelOption.STABLE)
+        if (stable == OnDeviceModelStatus.AVAILABLE) {
+            readyOption = OnDeviceModelOption.STABLE
+            return OnDeviceModelOption.STABLE to stable
+        }
+        // Neither is ready. Offer the better one that can be had.
+        return if (preview != OnDeviceModelStatus.UNAVAILABLE) OnDeviceModelOption.PREVIEW to preview else OnDeviceModelOption.STABLE to stable
     }
 
     private fun statusName(status: OnDeviceModelStatus): String = when (status) {
@@ -259,8 +346,21 @@ class MainActivity : ComponentActivity() {
         else -> "unavailable"
     }
 
+    /** Turn a failure into a short reason the interface knows how to explain. */
+    private fun reason(e: Throwable): String {
+        val message = e.message.orEmpty()
+        return when {
+            e is FirebaseAIOnDeviceNotAvailableException -> "device_missing"
+            // AICore only runs for the app on screen (its ErrorCode 30).
+            "Background usage" in message || "ErrorCode 30" in message -> "not_foreground"
+            "BUSY" in message || "QUOTA" in message -> "busy"
+            else -> message.replace('\n', ' ').take(200).ifBlank { e.javaClass.simpleName }
+        }
+    }
+
     // ---------- the bridge the shared interface calls ----------
 
+    /** Answer one call from the interface. Always called exactly once per id, so nothing waits forever. */
     private fun settle(id: String, value: JSONObject) {
         web.post { web.evaluateJavascript("window.__numberlens.settle(${JSONObject.quote(id)}, $value)", null) }
     }
@@ -268,38 +368,58 @@ class MainActivity : ComponentActivity() {
     private inner class Bridge {
 
         @JavascriptInterface
+        fun config(id: String) {
+            lifecycleScope.launch {
+                // Give Remote Config a moment on a fresh install; the defaults are used if it is not back in time.
+                settle(id, JSONObject()
+                    .put(KEY_CLOUD_MODEL, cloudModel())
+                    .put(KEY_CLOUD_PHOTO, Firebase.remoteConfig.getString(KEY_CLOUD_PHOTO).ifBlank { "true" }))
+            }
+        }
+
+        @JavascriptInterface
         fun status(id: String) {
             lifecycleScope.launch {
-                val status = deviceStatus()
-                val name = if (status == OnDeviceModelStatus.AVAILABLE) {
-                    runCatching { model("only_on_device", DEFAULT_CLOUD_MODEL).onDeviceExtension?.getModelName() }.getOrNull()
-                } else null
-                Log.i(TAG, "on-device status=${statusName(status)} option=$modelOption model=$name")
-                settle(id, JSONObject().put("status", statusName(status)).put("model", name ?: JSONObject.NULL))
+                val reply = JSONObject()
+                try {
+                    val (option, status) = deviceStatus()
+                    val name = if (status == OnDeviceModelStatus.AVAILABLE) {
+                        runCatching { model("only_on_device", option).onDeviceExtension?.getModelName() }.getOrNull()
+                    } else null
+                    Log.i(TAG, "on-device status=${statusName(status)} option=$option model=$name")
+                    reply.put("status", statusName(status)).put("model", name ?: JSONObject.NULL)
+                } catch (e: Exception) {
+                    reply.put("status", "unavailable").put("model", JSONObject.NULL)
+                }
+                settle(id, reply)
             }
         }
 
         @JavascriptInterface
         fun download(id: String) {
             lifecycleScope.launch {
-                deviceStatus()
-                val ext = model("only_on_device", DEFAULT_CLOUD_MODEL).onDeviceExtension
-                if (ext == null) { settle(id, JSONObject().put("ok", false).put("error", "no on-device model on this phone")); return@launch }
-                var total = 0L
                 var failed: String? = null
-                // Collecting the flow is what starts the download.
-                ext.download().collect { step ->
-                    when (step) {
-                        is DownloadStatus.DownloadStarted -> total = step.bytesToDownload
-                        is DownloadStatus.DownloadInProgress -> if (total > 0) {
-                            val fraction = (step.totalBytesDownloaded.toDouble() / total).coerceIn(0.0, 1.0)
-                            web.post { web.evaluateJavascript("window.__numberlens.progress(${JSONObject.quote(id)}, $fraction)", null) }
+                try {
+                    val (option, _) = deviceStatus()
+                    val ext = model("only_on_device", option).onDeviceExtension ?: throw IllegalStateException("no on-device model on this phone")
+                    var total = 0L
+                    // Collecting the flow is what starts the download.
+                    ext.download().collect { step ->
+                        when (step) {
+                            is DownloadStatus.DownloadStarted -> total = step.bytesToDownload
+                            is DownloadStatus.DownloadInProgress -> if (total > 0) {
+                                val fraction = (step.totalBytesDownloaded.toDouble() / total).coerceIn(0.0, 1.0)
+                                web.post { web.evaluateJavascript("window.__numberlens.progress(${JSONObject.quote(id)}, $fraction)", null) }
+                            }
+                            is DownloadStatus.DownloadFailed -> failed = reason(step.exception)
+                            else -> Unit
                         }
-                        is DownloadStatus.DownloadFailed -> failed = step.exception.message ?: "download failed"
-                        else -> Unit
                     }
+                    if (failed == null) runCatching { ext.warmUp() }
+                } catch (e: Exception) {
+                    Log.e(TAG, "download failed", e)
+                    failed = reason(e)
                 }
-                if (failed == null) runCatching { ext.warmUp() }
                 settle(id, JSONObject().put("ok", failed == null).put("error", failed ?: JSONObject.NULL))
             }
         }
@@ -311,52 +431,100 @@ class MainActivity : ComponentActivity() {
                 try {
                     val request = JSONObject(requestJson)
                     val modeName = request.getString("mode")
-                    val cloudModel = request.optString("cloudModel").ifBlank { DEFAULT_CLOUD_MODEL }
                     val prompt = request.getString("prompt")
                     val image = request.optString("imageBase64").takeIf { it.isNotBlank() && it != "null" }
-
                     Log.i(TAG, "read asked mode=$modeName image=${image != null} promptChars=${prompt.length}")
+
                     // An on-device-only read is a privacy promise. If the phone cannot keep it, say so
                     // before anything is attempted, so nothing can leave by a fallback.
-                    if (modeName == "only_on_device" && deviceStatus() != OnDeviceModelStatus.AVAILABLE) {
+                    val (option, status) = deviceStatus()
+                    if (modeName == "only_on_device" && status != OnDeviceModelStatus.AVAILABLE) {
                         Log.w(TAG, "on-device required but not available; nothing sent")
                         settle(id, reply.put("ok", false).put("error", "device_missing"))
                         return@launch
                     }
 
                     val bitmap: Bitmap? = image?.let {
-                        val bytes = Base64.decode(it, Base64.DEFAULT)
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        withContext(Dispatchers.Default) {
+                            val bytes = Base64.decode(it, Base64.DEFAULT)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        }
                     }
-                    val response = model(modeName, cloudModel).generateContent(content {
+                    // A photo was sent but could not be decoded. Never read "the photo" without one.
+                    if (image != null && bitmap == null) {
+                        settle(id, reply.put("ok", false).put("error", "photo_unreadable"))
+                        return@launch
+                    }
+
+                    val request2 = content {
                         // On-device takes one image, and text is required alongside it.
                         if (bitmap != null) image(bitmap)
                         text(prompt)
-                    })
-                    val onDevice = response.inferenceSource == InferenceSource.ON_DEVICE
-                    Log.i(TAG, "read mode=$modeName image=${bitmap != null} served=${if (onDevice) "device" else "cloud"} chars=${response.text.orEmpty().length}")
+                    }
+                    val generative = model(modeName, option)
+                    // Constrained to the schema generated from Reading, on-device and in the cloud alike.
+                    // If a path cannot take a schema, fall back to plain generation: the shared code
+                    // validates every field either way.
+                    val (text, source) = try {
+                        val structured = generative.generateObject(Reading.firebaseAISchema(), request2)
+                        // The typed result is turned back into JSON for the shared code, which checks every field.
+                        val json = structured.getObject()?.let { READING_JSON.encodeToString(Reading.serializer(), it) }
+                            ?: structured.response.text.orEmpty()
+                        if (json.isBlank()) throw IllegalStateException("empty structured result")
+                        json to structured.response.inferenceSource
+                    } catch (e: FirebaseAIOnDeviceNotAvailableException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (reason(e) == "not_foreground" || reason(e) == "busy") throw e
+                        Log.w(TAG, "structured output failed (${reason(e)}); retrying unstructured")
+                        val plain = generative.generateContent(request2)
+                        plain.text.orEmpty() to plain.inferenceSource
+                    }
+                    val onDevice = source == InferenceSource.ON_DEVICE
+                    Log.i(TAG, "read mode=$modeName image=${bitmap != null} served=${if (onDevice) "device" else "cloud"} chars=${text.length}")
                     if (BuildConfig.DEBUG && bitmap != null) debugPhotoName?.let {
-                        Log.i(TAG, "RAW|$it|${if (onDevice) "device" else "cloud"}|${response.text.orEmpty().replace('\n', ' ')}")
+                        Log.i(TAG, "RAW|$it|${if (onDevice) "device" else "cloud"}|${text.replace('\n', ' ')}")
                         debugPhotoName = null
                     }
-                    reply.put("ok", true).put("text", response.text.orEmpty()).put("source", if (onDevice) "device" else "cloud")
-                } catch (e: FirebaseAIOnDeviceNotAvailableException) {
-                    if (BuildConfig.DEBUG) debugPhotoName?.let { Log.i(TAG, "RAW|$it|error|device_missing"); debugPhotoName = null }
-                    reply.put("ok", false).put("error", "device_missing")
+                    reply.put("ok", true).put("text", text).put("source", if (onDevice) "device" else "cloud")
                 } catch (e: Exception) {
                     Log.e(TAG, "read failed", e)
-                    if (BuildConfig.DEBUG) debugPhotoName?.let { Log.i(TAG, "RAW|$it|error|${(e.message ?: e.javaClass.simpleName).replace('\n', ' ').take(200)}"); debugPhotoName = null }
-                    reply.put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
+                    if (BuildConfig.DEBUG) debugPhotoName?.let { Log.i(TAG, "RAW|$it|error|${reason(e)}"); debugPhotoName = null }
+                    reply.put("ok", false).put("error", reason(e))
                 }
                 settle(id, reply)
             }
+        }
+
+        /** Speak with Android's own voice. Settles when the words have been said (or could not be). */
+        @JavascriptInterface
+        fun speak(id: String, text: String) {
+            val engine = tts
+            if (engine == null || !ttsReady) { settle(id, JSONObject().put("ok", false)); return }
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) { utteranceId?.let { settle(it, JSONObject().put("ok", true)) } }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) { utteranceId?.let { settle(it, JSONObject().put("ok", false)) } }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) { utteranceId?.let { settle(it, JSONObject().put("ok", false)) } }
+            })
+            engine.setSpeechRate(0.9f)
+            if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) settle(id, JSONObject().put("ok", false))
+        }
+
+        @JavascriptInterface
+        fun stopSpeaking() {
+            tts?.stop()
         }
     }
 
     private companion object {
         const val TAG = "NumberLens"
+        /** Fields the model left out stay left out, exactly as on the web. */
+        val READING_JSON = Json { encodeDefaults = false; explicitNulls = false }
         const val APP_HOST = "appassets.androidplatform.net"
-        /** Used only until the shared code sends the Remote Config value with a request. */
+        const val KEY_CLOUD_MODEL = "cloud_model"
+        const val KEY_CLOUD_PHOTO = "cloud_photo_enabled"
         const val DEFAULT_CLOUD_MODEL = "gemini-3.5-flash-lite"
     }
 }

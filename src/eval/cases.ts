@@ -129,8 +129,8 @@ export const CASES: Case[] = [
   { id: 'R05 shelf label, Sydney, "was $16" next to $11', input: { image: realKleenex }, check: (r) => {
     // Right either as the single current price, or as a reduction from 16 that leaves 11 to pay.
     if (r?.kind === 'discount') {
-      const pay = Math.round((cents(r.price) ?? 0) * (1 - Number(r.percentOff) / 100))
-      return want(cents(r.price) === 1600 && pay === 1100, `was ${r.price || '?'}, ${r.percentOff || '?'}% off`)
+      const pay = r.now ? cents(r.now) : Math.round((cents(r.price) ?? 0) * (1 - Number(r.percentOff) / 100))
+      return want(cents(r.price) === 1600 && pay === 1100, `was ${r.price || '?'}, pays ${pay ?? '?'}`)
     }
     return adds(1100, false)(r)
   } },

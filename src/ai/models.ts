@@ -212,6 +212,9 @@ export async function downloadDeviceModel(onProgress: (fraction: number) => void
   await build(InferenceMode.ONLY_ON_DEVICE, false).initializeDeviceModel()
 }
 
+/** A failure with a plain explanation that can be shown to the person as it is. */
+export class ReadProblem extends Error {}
+
 /** Thrown when a route promised on-device only and the device cannot do it. Nothing was sent anywhere. */
 export class DeviceModelMissing extends Error {
   constructor() {
@@ -242,13 +245,14 @@ async function generateNative(mode: InferenceMode, parts: Array<string | Part>):
   const prompt = parts.filter((p): p is string => typeof p === 'string').join('\n')
   const photo = parts.find((p): p is Part => typeof p !== 'string')
   const imageBase64 = photo && 'inlineData' in photo ? photo.inlineData.data : undefined
-  // The Android on-device model should answer in under about 256 tokens, and this path has no schema
-  // enforcement, so it is told to skip empty fields and to send the object alone. Every field is still
-  // checked in interpret.ts exactly as on the web.
-  const compact = `${prompt}\n\nOn this device: leave out any field that does not apply instead of sending "" or 0. Reply with ONLY the JSON object, nothing before or after it.`
+  // On Android the output is constrained to the same shape by a schema generated in Kotlin (Reading.kt),
+  // where fields that do not apply are simply left out. That also keeps the on-device answer short.
+  const compact = `${prompt}\n\nLeave out any field that does not apply.`
   const reply = await nativeGenerate(mode, remoteString('cloud_model'), compact, imageBase64)
   if (!reply.ok || reply.text === undefined) {
     if (reply.error === 'device_missing') throw new DeviceModelMissing()
+    if (reply.error === 'not_foreground') throw new ReadProblem('Keep NumberLens open on the screen while it reads, then try again.')
+    if (reply.error === 'photo_unreadable') throw new ReadProblem('That photo could not be opened. Try taking it again.')
     throw new Error(reply.error ?? 'The read failed')
   }
   const source: Source = reply.source === 'device' ? 'device' : 'cloud'

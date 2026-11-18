@@ -2,7 +2,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import { getAI, GoogleAIBackend, type AI } from 'firebase/ai'
 import { fetchAndActivate, getRemoteConfig, getValue, type RemoteConfig } from 'firebase/remote-config'
-import { isNative } from './native'
+import { isNative, nativeConfig } from './native'
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -28,6 +28,8 @@ let app: FirebaseApp | undefined
 let ai: AI | undefined
 let remoteConfig: RemoteConfig | undefined
 let remoteReady: Promise<void> = Promise.resolve()
+/** On Android, Remote Config is fetched by the app in Kotlin and handed over here. */
+let nativeValues: Record<string, string> = {}
 
 /**
  * Called once at page load, not on the first click, so App Check has its
@@ -35,7 +37,11 @@ let remoteReady: Promise<void> = Promise.resolve()
  */
 export function getFirebase(): { app: FirebaseApp; ai: AI } | null {
   // Inside the Android app, Firebase (and App Check with Play Integrity) is started in Kotlin, not here.
-  if (!firebaseConfigured || isNative()) return null
+  if (isNative()) {
+    remoteReady = nativeConfig().then((v) => { nativeValues = v }, () => undefined)
+    return null
+  }
+  if (!firebaseConfigured) return null
   if (!app) {
     app = initializeApp(config)
 
@@ -79,6 +85,7 @@ export function whenRemoteReady(): Promise<void> {
 
 /** Always reads the current value, so a change that lands mid-session takes effect on the next read. */
 export function remoteString(key: keyof typeof REMOTE_DEFAULTS): string {
+  if (isNative()) return nativeValues[key] || REMOTE_DEFAULTS[key]
   if (!remoteConfig) return REMOTE_DEFAULTS[key]
   return getValue(remoteConfig, key).asString() || REMOTE_DEFAULTS[key]
 }

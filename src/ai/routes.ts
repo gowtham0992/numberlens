@@ -60,7 +60,7 @@ export const ROUTES: Record<RouteId, Route> = {
   },
   consentPhoto: {
     id: 'consentPhoto',
-    when: 'The device cannot read by itself (phones, older computers)',
+    when: 'The device has no built-in model',
     job: 'Read a photo',
     mode: InferenceMode.ONLY_IN_CLOUD,
     where: 'Cloud, only after you say yes',

@@ -30,11 +30,15 @@ interface AndroidHost {
   status(id: string): void
   download(id: string): void
   generate(id: string, requestJson: string): void
+  config(id: string): void
+  speak(id: string, text: string): void
+  stopSpeaking(): void
 }
 
 interface Pending {
   resolve: (value: unknown) => void
   progress?: (fraction: number) => void
+  timer?: ReturnType<typeof setTimeout>
 }
 
 declare global {
@@ -46,6 +50,8 @@ declare global {
       progress(id: string, fraction: number): void
       /** a photo shared to the app from the gallery */
       sharedPhoto(base64: string, mimeType: string): void
+      /** Android's Back button: true when the interface closed something itself */
+      back(): boolean
     }
   }
 }
@@ -74,8 +80,14 @@ export function isNative(): boolean {
 if (typeof window !== 'undefined') {
   window.__numberlens = {
     settle(id, value) {
-      pending.get(id)?.resolve(value)
+      const p = pending.get(id)
+      if (!p) return
+      clearTimeout(p.timer)
       pending.delete(id)
+      p.resolve(value)
+    },
+    back() {
+      return onBack ? onBack() : false
     },
     progress(id, fraction) {
       pending.get(id)?.progress?.(fraction)
@@ -89,32 +101,62 @@ if (typeof window !== 'undefined') {
   }
 }
 
-function call<T>(start: (h: AndroidHost, id: string) => void, progress?: (fraction: number) => void): Promise<T> {
+/**
+ * Call into Kotlin and wait for its answer. Every call has a time limit, so a
+ * call Kotlin never answers fails cleanly instead of leaving the screen stuck.
+ */
+function call<T>(start: (h: AndroidHost, id: string) => void, options: { progress?: (fraction: number) => void; timeoutMs?: number } = {}): Promise<T> {
   const h = host()
   if (!h) return Promise.reject(new Error('Not running in the Android app'))
   const id = `nl${++nextId}`
-  return new Promise<T>((resolve) => {
-    pending.set(id, { resolve: resolve as (value: unknown) => void, progress })
+  return new Promise<T>((resolve, reject) => {
+    const timer = options.timeoutMs
+      ? setTimeout(() => { pending.delete(id); reject(new Error('The phone did not answer in time')) }, options.timeoutMs)
+      : undefined
+    pending.set(id, { resolve: resolve as (value: unknown) => void, progress: options.progress, timer })
     start(h, id)
   })
+}
+
+let onBack: (() => boolean) | null = null
+
+/** Register what Android's Back button should close. Return true when something was closed. */
+export function onBackButton(handler: () => boolean): () => void {
+  onBack = handler
+  return () => { if (onBack === handler) onBack = null }
+}
+
+/** Remote Config values as the Android app sees them (the same keys as on the web). */
+export function nativeConfig(): Promise<Record<string, string>> {
+  return call<Record<string, string>>((h, id) => h.config(id), { timeoutMs: 5000 })
+}
+
+/** Say something with Android's own voice. Resolves when it has been said, or could not be. */
+export function nativeSpeak(text: string): Promise<void> {
+  return call<{ ok: boolean }>((h, id) => h.speak(id, text), { timeoutMs: 20_000 }).then(() => undefined, () => undefined)
+}
+
+export function nativeStopSpeaking(): void {
+  host()?.stopSpeaking()
 }
 
 /** The on-device model's name as the phone reports it (for example nano-v4-full), once known. */
 export let nativeModelName: string | null = null
 
 export function nativeStatus(): Promise<NativeStatus> {
-  return call<{ status: NativeStatus; model?: string | null }>((h, id) => h.status(id)).then((r) => {
+  return call<{ status: NativeStatus; model?: string | null }>((h, id) => h.status(id), { timeoutMs: 10_000 }).then((r) => {
     nativeModelName = r.model ?? nativeModelName
     return r.status
   })
 }
 
 export function nativeDownload(onProgress: (fraction: number) => void): Promise<void> {
-  return call<{ ok: boolean; error?: string }>((h, id) => h.download(id), onProgress).then((r) => {
+  // A model download can take many minutes; it reports progress, and Kotlin always answers when it ends or fails.
+  return call<{ ok: boolean; error?: string }>((h, id) => h.download(id), { progress: onProgress }).then((r) => {
     if (!r.ok) throw new Error(r.error ?? 'download failed')
   })
 }
 
 export function nativeGenerate(mode: NativeMode, cloudModel: string, prompt: string, imageBase64?: string): Promise<NativeReply> {
-  return call<NativeReply>((h, id) => h.generate(id, JSON.stringify({ mode, cloudModel, prompt, imageBase64: imageBase64 ?? null })))
+  return call<NativeReply>((h, id) => h.generate(id, JSON.stringify({ mode, cloudModel, prompt, imageBase64: imageBase64 ?? null })), { timeoutMs: 90_000 })
 }

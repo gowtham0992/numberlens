@@ -4,7 +4,7 @@ import {
   type Anchor, type AnchorMatch, type CashPlan, type CompareResult, type DiscountResult, type TimeResult,
   type TotalResult, type Ymd,
 } from '../engine/engine'
-import type { Kind, OfferFields, Reading } from '../engine/interpret'
+import { TAX_LINE, type Kind, type OfferFields, type Reading } from '../engine/interpret'
 
 export type { Kind }
 
@@ -250,24 +250,30 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     if (taxText && !(tax >= 0 && tax <= 50)) problems['total.taxPercent'] = 'Type a number from 0 to 50'
     if (items.length === 0) return none(aside.length ? 'Everything is set aside. Tap an item to put it back.' : 'Add at least one price.')
     if (items.reduce((x, i) => x + i.amount, 0) <= 0) return none('The discounts here are as big as the prices. Check the list for a wrong minus sign.')
-    const summed = total(items, have, taxText && !problems['total.taxPercent'] ? tax : 0)
+    const taxRate = taxText && !problems['total.taxPercent'] ? tax : 0
+    const summed = total(items, have, taxRate)
     // When a receipt prints its own total and the lines read from it do not add up to it, the printed
     // total is the amount that was actually charged. Answer with that, and say the lines need a look.
+    // (Typing a tax rate or editing the list clears the printed total, so this only applies to a receipt as read.)
     const printedTotal = d.total.printedTotal.trim() ? parseMoney(d.total.printedTotal) : null
-    const disagrees = printedTotal !== null && printedTotal > 0 && aside.length === 0 && Math.abs(printedTotal - summed.total) > 1
-    const r = disagrees ? { ...total([{ label: 'Receipt total', amount: printedTotal }], have), subtotal: printedTotal } : summed
+    const allLines = lines.reduce((x, l) => x + l.amount, 0)
+    const disagrees = printedTotal !== null && printedTotal > 0 && taxRate === 0 && Math.abs(printedTotal - allLines) > 1
+    // Things set aside come off the printed total too, so tapping one out changes the answer by its own price and no more.
+    const asideSum = aside.reduce((x, l) => x + l.amount, 0)
+    const trusted = disagrees ? Math.max(printedTotal - asideSum, 0) : 0
+    const r = disagrees && trusted > 0 ? { ...total([{ label: 'Receipt total', amount: trusted }], have), subtotal: trusted } : summed
     const anchor = bestAnchor(r.total, anchors)
     const notes: Told['notes'] = []
     if (aside.length) notes.push({ text: `${aside.length === 1 ? `${aside[0].label} is` : `${aside.length} things are`} set aside and not counted.`, tone: 'ok' })
     if (r.tax > 0) notes.push({ text: `That includes ${m(r.tax)} of tax.`, tone: 'ok' })
-    if (r.tax > 0 && items.some((i) => /\b(tax|vat|gst|iva|btw)\b/i.test(i.label))) {
+    if (r.tax > 0 && items.some((i) => TAX_LINE.test(i.label))) {
       notes.push({ text: 'This list already has a tax line, so the tax may be counted twice. Clear "Tax added at the till" if so.', tone: 'warn' })
     }
     const printed = d.total.printedTotal.trim() ? parseMoney(d.total.printedTotal) : null
-    if (printed !== null && printed > 0 && aside.length === 0) {
+    if (printed !== null && printed > 0 && (aside.length === 0 || disagrees)) {
       notes.push(!disagrees
         ? { text: `This matches the total printed on the receipt.`, tone: 'ok' }
-        : { text: `That is the total printed on the receipt. The lines read from it add up to ${m(summed.total)}, so one is misread or missing. Check the list.`, tone: 'warn' })
+        : { text: `That is ${aside.length ? 'worked out from' : ''} the total printed on the receipt${aside.length ? ', less what you set aside' : ''}. The lines read from it add up to ${m(allLines)}, so one is misread or missing. Check the list.`.replace('That is  the', 'That is the'), tone: 'warn' })
     }
     // What to hand over: for the whole total when there is enough (or no amount given).
     const cash = r.have === undefined || r.enough ? cashPlan(r.total, d.currency) : null

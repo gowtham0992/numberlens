@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { firebaseConfigured, getFirebase, remoteString } from './ai/firebase'
 import {
-  DeviceModelMissing, deviceModelStatus, downloadDeviceModel, preparePhoto, type DeviceStatus, type Source,
+  DeviceModelMissing, deviceModelStatus, downloadDeviceModel, preparePhoto, ReadProblem, type DeviceStatus, type Source,
 } from './ai/models'
 import { NeedsConsent, readPhoto, readPhotoInCloud, readText, today, type ReadResult } from './ai/read'
-import { onSharedPhoto } from './ai/native'
+import { isNative, nativeSpeak, nativeStopSpeaking, onBackButton, onSharedPhoto } from './ai/native'
 import { NO_MODEL_JOBS, ROUTES } from './ai/routes'
 import { Editor } from './components/Editor'
 import { Picture, Yardstick } from './components/Pictures'
@@ -57,7 +57,6 @@ export default function App() {
   /** size of the last photo that left the device, for the privacy meter */
   const [sentBytes, setSentBytes] = useState<number | null>(null)
   const [counting, setCounting] = useState(false)
-  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 900px)').matches)
   const countRun = useRef(0)
   /** settles once the device's ability to read by itself is known */
   const [statusKnown] = useState(deferred)
@@ -75,13 +74,6 @@ export default function App() {
       statusKnown.resolve()
     })
   }, [statusKnown])
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 900px)')
-    const on = () => setNarrow(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
 
   const deviceReady = device === 'available'
   const outcome = useMemo(() => tell(kind, draft, anchors, today()), [kind, draft, anchors])
@@ -146,6 +138,8 @@ export default function App() {
       if (e instanceof NeedsConsent) {
         if (remoteString('cloud_photo_enabled') === 'false') setRead({ s: 'failed', message: 'This device cannot read photos by itself, and cloud reading is switched off right now. You can type the numbers in.' })
         else setRead({ s: 'consent', photo })
+      } else if (e instanceof ReadProblem) {
+        setRead({ s: 'failed', message: e.message })
       } else if (keepOnDevice) {
         setRead({ s: 'failed', message: `The photo could not be read on this device${e instanceof DeviceModelMissing ? '' : ' this time'}. ${NOTHING_SENT} You can try again or type the numbers in.` })
       } else {
@@ -173,7 +167,7 @@ export default function App() {
     } catch (e) {
       setRead({
         s: 'failed',
-        message: keepOnDevice
+        message: e instanceof ReadProblem ? e.message : keepOnDevice
           ? `The text could not be read on this device${e instanceof DeviceModelMissing ? '' : ' this time'}. ${NOTHING_SENT} You can try again or type the numbers in.`
           : busy429(e) ? BUSY : 'Reading the text did not work this time. Check your connection, or type the numbers in.',
       })
@@ -195,11 +189,28 @@ export default function App() {
     }
   }
 
+  /** Say something aloud and wait until it has been said. Android's own voice inside the app, the browser's elsewhere. */
+  function say(textToSay: string, rate = 1): Promise<void> {
+    if (isNative()) return nativeSpeak(textToSay)
+    if (!('speechSynthesis' in window)) return Promise.resolve()
+    return new Promise<void>((done) => {
+      const u = new SpeechSynthesisUtterance(textToSay)
+      u.rate = rate
+      u.onend = () => done()
+      u.onerror = () => done()
+      setTimeout(done, 6000)
+      window.speechSynthesis.speak(u)
+    })
+  }
+
+  function hush() {
+    if (isNative()) nativeStopSpeaking()
+    else if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+  }
+
   function speak() {
     stopCounting()
-    if (!spoken || !('speechSynthesis' in window)) return
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(spoken))
+    if (spoken) void say(spoken)
   }
 
   function pickKind(next: Kind) {
@@ -225,7 +236,7 @@ export default function App() {
   function stopCounting() {
     countRun.current++
     setCounting(false)
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    hush()
     stageRef.current?.querySelectorAll('.beat-on').forEach((el) => el.classList.remove('beat-on'))
   }
 
@@ -237,25 +248,17 @@ export default function App() {
   async function countWithMe() {
     if (counting) { stopCounting(); return }
     const beats = [...(stageRef.current?.querySelectorAll<HTMLElement>('[data-say]') ?? [])].slice(0, 40)
-    if (beats.length === 0) return
+    // Some answers have nothing to count (a bill due today, a long wait). Say the answer instead of doing nothing.
+    if (beats.length === 0) { speak(); return }
     const run = ++countRun.current
     setCounting(true)
-    const canSpeak = 'speechSynthesis' in window
-    if (canSpeak) window.speechSynthesis.cancel()
+    hush()
     for (const el of beats) {
       if (countRun.current !== run) return
       el.classList.add('beat-on')
       el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-      await new Promise<void>((done) => {
-        // Each beat lasts at least 650 ms, and waits for the spoken word to finish.
-        const least = new Promise<void>((r) => setTimeout(r, 650))
-        if (!canSpeak) { void least.then(done); return }
-        const u = new SpeechSynthesisUtterance(el.dataset.say!)
-        u.rate = 0.9
-        const spoken = new Promise<void>((r) => { u.onend = () => r(); u.onerror = () => r(); setTimeout(r, 4000) })
-        window.speechSynthesis.speak(u)
-        void Promise.all([least, spoken]).then(() => done())
-      })
+      // Each beat lasts at least 650 ms, and waits for the spoken word to finish.
+      await Promise.all([new Promise<void>((r) => setTimeout(r, 650)), say(el.dataset.say!, 0.9)])
       el.classList.remove('beat-on')
     }
     if (countRun.current === run) setCounting(false)
@@ -292,11 +295,20 @@ export default function App() {
     void statusKnown.promise.then(() => new Promise((r) => setTimeout(r, 60))).then(() => photoHandler.current(photo)).catch((e) => console.error('shared photo failed', e))
   }), [statusKnown])
 
+  // Android's Back button closes whatever is open here first. Kotlin leaves the app only when this returns false.
+  useEffect(() => onBackButton(() => {
+    if (dialog) { setDialog(null); return true }
+    if (read.s === 'consent') { setRead({ s: 'idle' }); return true }
+    if (counting) { stopCounting(); return true }
+    if (photoBig) { setPhotoBig(false); return true }
+    return false
+  }))
+
   const busy = read.s === 'reading'
   const canRead = firebaseConfigured && !busy
   const example = EXAMPLES.find((x) => x.kind === kind)!
   // On a narrow screen the boxes fold away, but never while there is nothing to show: then they are the next step.
-  const checkShown = !narrow || checkOpen || !told
+  const checkShown = checkOpen || !told || unsure.size > 0
   const checkTitle = photoUrl ? 'Check the numbers against your photo' : 'Check or change the numbers'
 
   return (
@@ -364,7 +376,7 @@ export default function App() {
           ))}
         </div>
 
-        <div className="work">
+        <div className={`work${checkShown ? '' : ' work-solo'}`}>
           <section id="stage" role="tabpanel" aria-labelledby={`tab-${kind}`} className={`stage${told?.tone === 'warn' ? ' stage-warn' : ''}`} ref={stageRef}>
             {read.s === 'reading' && photoUrl ? (
               <div className="freeze">
@@ -405,16 +417,12 @@ export default function App() {
           </section>
 
           <section className={`check${checkShown ? ' check-open' : ''}`} aria-labelledby="check-h">
-            {narrow ? (
-              <h2 id="check-h">
-                <button type="button" className="check-toggle" aria-expanded={checkShown} aria-controls="check-body" onClick={() => setCheckOpen(!checkShown)}>
-                  {checkTitle}
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-                </button>
-              </h2>
-            ) : (
-              <h2 id="check-h" className="check-title">{checkTitle}</h2>
-            )}
+            <h2 id="check-h">
+              <button type="button" className="check-toggle" aria-expanded={checkShown} aria-controls="check-body" onClick={() => setCheckOpen(!checkShown)}>
+                {checkTitle}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+            </h2>
             <div id="check-body" className="check-body">
               {photoUrl && (
                 <div className={`photo${photoBig ? ' photo-big' : ''}`}>
@@ -513,16 +521,23 @@ function Modal({ open, onClose, title, alert, wide, children }: { open: boolean;
   )
 }
 
-/** Where the numbers came from, drawn as two places with one lit. The hybrid split, made visible. */
+/**
+ * Where the numbers came from, drawn as two places with one lit. The hybrid split, made visible.
+ * Numbers typed by hand light neither: no model read anything.
+ */
 function Meter({ source, sentBytes }: { source: Source | 'hand'; sentBytes: number | null }) {
-  const text = source === 'device' ? 'Read on this device. Nothing was uploaded.'
+  const phone = isNative()
+  const text = source === 'device' ? `Read on this ${phone ? 'phone' : 'device'}. Nothing was uploaded.`
     : source === 'cloud' ? `Read in Google’s cloud.${sentBytes ? ` One photo was sent (${Math.max(1, Math.round(sentBytes / 1024))} KB).` : ' Your text was sent.'}`
-      : 'Typed by you. Nothing was read or sent.'
+      : 'Typed by you. Nothing was read by AI, and nothing was sent.'
   return (
     <div className="meter">
       <div className="meter-path" aria-hidden="true">
-        <span className={`node${source !== 'cloud' ? ' node-on' : ''}`}>
-          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>This device
+        <span className={`node${source === 'device' ? ' node-on' : ''}`}>
+          {phone
+            ? <svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></svg>
+            : <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>}
+          This {phone ? 'phone' : 'device'}
         </span>
         <span className={`wire${source === 'cloud' ? ' wire-on' : ''}`} />
         <span className={`node${source === 'cloud' ? ' node-on node-cloud' : ''}`}>
@@ -571,11 +586,12 @@ function Camera({ open, onClose, onPhoto, onChoose }: { open: boolean; onClose: 
   return (
     <Modal open={open} onClose={onClose} title="Point at the numbers" wide>
       <div className="finder">
-        {state !== 'blocked' && <video ref={video} playsInline muted aria-label="Camera view" />}
+        <video ref={video} playsInline muted aria-label="Camera view" hidden={state === 'blocked'} />
         {state === 'starting' && <p className="finder-note">Starting the camera…</p>}
         {state === 'blocked' && <p className="finder-note">The camera is not available here. You can choose a photo instead.</p>}
         {state === 'live' && <span className="finder-frame" aria-hidden="true" />}
       </div>
+      <p className="finder-tip">Fill the frame with one thing: one receipt, one tag, or the one line of a departure board you want.</p>
       <div className="finder-actions">
         <button type="button" className="shutter" disabled={state !== 'live'} onClick={shoot} aria-label="Take the photo"><span /></button>
         <button type="button" className="btn" onClick={onChoose}>Choose a photo instead</button>

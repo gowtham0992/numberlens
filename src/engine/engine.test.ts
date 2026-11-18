@@ -112,6 +112,7 @@ describe('time', () => {
     '%s -> %d', (s, m) => expect(parseClock(s)).toBe(m))
   it('ignores the seconds a station clock shows', () => expect(parseClock('10:54:30')).toBe(654))
   it('reads "6 51" as 6:51', () => expect(parseClock('6 51')).toBe(411))
+  it('ignores seconds written with a dot, as one station clock was read', () => expect(parseClock('21:14.27')).toBe(1274))
   it.each(['25:00', '13pm', '9:75', 'noonish', '14:05 pm'])('rejects %s', (s) => expect(parseClock(s)).toBeNull())
   it('counts minutes until', () => {
     expect(timeUntil(845, 930)).toMatchObject({ minutes: 85, hours: 1, restMinutes: 25, tomorrow: false })
@@ -266,6 +267,30 @@ describe('toReading: the model is an unreliable reader', () => {
     expect(r?.unsure).toEqual(['total.items'])
     expect(r?.kind === 'total' && r.items.length).toBe(3)
   })
+  it('keeps the items when the lines after them start by restating the total (a Polish receipt)', () => {
+    const r = read({ kind: 'total', printedTotal: '8,27', items: [
+      { label: 'Chleb', amount: '1,99' }, { label: 'Ser', amount: '3,29' }, { label: 'Poledw', amount: '4,99' }, { label: 'Rabat', amount: '-2,00' },
+      { label: 'SPRZEDAZ OPODATKOWANA C', amount: '8,27' }, { label: 'PTU C 5,00 %', amount: '0,39' }, { label: 'SUMA PTU', amount: '0,39' }] })
+    expect(r?.unsure).toEqual([])
+    expect(r?.kind === 'total' && r.items.length).toBe(4)
+  })
+  it('never drops a single leftover line: it could be a real item', () => {
+    const r = read({ kind: 'total', printedTotal: '10.00', items: [{ label: 'Item A', amount: '10.00' }, { label: 'Item B', amount: '10.00' }] })
+    expect(r?.unsure).toEqual(['total.items'])
+    expect(r?.kind === 'total' && r.items.length).toBe(2)
+  })
+  it('flags a departure photo where the clock and the departure came out the same', () => {
+    expect(toReading(JSON.stringify({ kind: 'time', targetTime: '07:02', nowTime: '07:02' }), TODAY, 'photo')?.unsure).toEqual(['time.target', 'time.now'])
+  })
+  it('flags a departure photo with no clock on it, since the wait would use this device’s clock', () => {
+    expect(toReading(JSON.stringify({ kind: 'time', targetTime: '21:45' }), TODAY, 'photo')?.unsure).toEqual(['time.now'])
+    expect(toReading(JSON.stringify({ kind: 'time', targetTime: '21:45' }), TODAY, 'text')?.unsure).toEqual([])
+  })
+  it('does not mistake a per-litre price on a shelf label for a receipt total', () => {
+    const r = read({ kind: 'total', currency: 'EUR', items: [{ label: 'Cola 1.5 L', amount: '2.09' }], printedTotal: '1.393/l' })
+    expect(r).toMatchObject({ kind: 'total', unsure: [] })
+    expect(r?.kind === 'total' && r.printedTotal).toBeUndefined()
+  })
   it('keeps a stated current time', () => {
     expect(read({ kind: 'time', label: 'Train', targetTime: '5:45 pm', nowTime: '4:10 pm' }))
       .toMatchObject({ kind: 'time', target: '5:45 pm', now: '4:10 pm' })
@@ -345,6 +370,17 @@ describe('tell: the answer in words', () => {
     const told = tell('bill', d, anchors, TODAY).told!
     expect(told.headline).toBe('Pay $84.20 in 12 days')
     expect(told.notes[0].text).toContain('$17.20 more than your usual $67')
+  })
+  it('applies a typed tax rate even when the list came from a receipt', () => {
+    const d = emptyDraft()
+    // Typing a tax rate clears the printed total in the editor; with none, the tax is simply added.
+    d.total = { items: [{ label: 'Milk', amount: '10.00' }], have: '', taxPercent: '10', printedTotal: '' }
+    expect(tell('total', d, anchors, TODAY).told!.headline).toBe('It comes to $11')
+  })
+  it('takes exactly the price of a set-aside item off a receipt whose lines disagree with its total', () => {
+    const d = emptyDraft()
+    d.total = { items: [{ label: 'Coffee', amount: '5.00', off: true }, { label: 'Cake', amount: '15.00' }], have: '', taxPercent: '', printedTotal: '100.00' }
+    expect(tell('total', d, anchors, TODAY).told!.headline).toBe('It comes to $95')
   })
   it('says when a bill is late', () => {
     const d = emptyDraft()

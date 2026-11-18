@@ -1,476 +1,476 @@
 {
  "device": "Pixel 11 Pro, Android 17",
  "model": "nano-v4-full (Gemini Nano 4, via AICore)",
- "mode": "ONLY_ON_DEVICE",
+ "mode": "ONLY_ON_DEVICE, output constrained to the schema generated from Reading.kt",
  "date": "2026-11-17",
  "results": [
   {
    "run": 1,
    "photo": "bill.png",
    "served": "device",
-   "raw": "{\"kind\":\"bill\",\"currency\":\"USD\",\"label\":\"Northgrid Energy\",\"amountDue\":\"84.20\",\"dueDate\":\"2026-11-28\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"bill\",\"currency\":\"USD\",\"label\":\"Northgrid Energy\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"84.20\",\"dueDate\":\"2026-11-28\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "departures.png",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Leeds\",\"targetTime\":\"17:45\",\"nowTime\":\"\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Leeds\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"17:45\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-messy.png",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FRESHWAY FOODS\",\"items\":[{\"label\":\"Oat milk 1L\",\"amount\":\"2.79\"},{\"label\":\"Chicken thighs\",\"amount\":\"6.40\"},{\"label\":\"Basmati rice 1kg\",\"amount\":\"3.15\"},{\"label\":\"Tomatoes\",\"amount\":\"1.92\"},{\"label\":\"SALES TAX 8%\",\"amount\":\"1.14\"}],\"printedTotal\":\"15.40\",\"moneyInHand\":\"0.00\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FRESHWAY FOODS\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Oat milk 1L\",\"amount\":\"2.79\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Chicken thighs\",\"amount\":\"6.40\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Basmati rice 1kg\",\"amount\":\"3.15\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Tomatoes\",\"amount\":\"1.92\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SALES TAX 8%\",\"amount\":\"1.14\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"15.40\",\"moneyInHand\":\"15.40\",\"targetTime\":\"\",\"nowTime\":\"18:42\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt.png",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"CORNER MARKET\",\"items\":[{\"label\":\"Milk 2L\",\"amount\":\"3.49\"},{\"label\":\"Sourdough loaf\",\"amount\":\"4.25\"},{\"label\":\"Eggs dozen\",\"amount\":\"5.10\"},{\"label\":\"Bananas\",\"amount\":\"1.86\"},{\"label\":\"Coffee beans\",\"amount\":\"11.99\"}],\"printedTotal\":\"26.69\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"CORNER MARKET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Milk 2L\",\"amount\":\"3.49\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Sourdough loaf\",\"amount\":\"4.25\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Eggs dozen\",\"amount\":\"5.10\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Bananas\",\"amount\":\"1.86\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Coffee beans\",\"amount\":\"11.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"26.69\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "sale-tag.png",
    "served": "device",
-   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Running shoes\",\"price\":\"80.00\",\"percentOff\":25,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Running shoes\",\"price\":\"80.00\",\"percentOff\":25.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "shelf.png",
    "served": "device",
-   "raw": "{\"kind\":\"compare\",\"currency\":\"GBP\",\"label\":\"Basmati Rice\",\"items\":[{\"label\":\"Basmati Rice\",\"amount\":\"2.50\",\"quantity\":500,\"unit\":\"g\"},{\"label\":\"Basmati Rice\",\"amount\":\"4.20\",\"quantity\":1,\"unit\":\"kg\"}]}"
+   "raw": "{\"kind\":\"compare\",\"currency\":\"GBP\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Basmati Rice\",\"amount\":\"2.50\",\"quantity\":500.0,\"unit\":\"g\"},{\"label\":\"Basmati Rice\",\"amount\":\"4.20\",\"quantity\":1.0,\"unit\":\"kg\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "board-kitchener.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Kitchener\",\"targetTime\":\"11:10\",\"nowTime\":\"10:54:30\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Kitchener\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"11:05\",\"nowTime\":\"10:54:30\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "board-paddington.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"1st\",\"targetTime\":\"21:45\",\"nowTime\":\"21:14.27\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Platform 1\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"21:14.27\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "board-penzance.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Penzance\",\"targetTime\":\"23:45\",\"nowTime\":\"23:10:45\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Penzance\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"23:45\",\"nowTime\":\"23:10:45\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-curacao.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FISCAL INVOICE\",\"items\":[{\"label\":\"PANOLINI BABY WIPES 72PC\",\"amount\":\"5.29\"},{\"label\":\"PANOLINI BABY WIPES 20PC\",\"amount\":\"1.95\"}],\"printedTotal\":\"7.24\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"BON BINI SUPERMARKET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"PANOLINI BABY WIPES 72PC\",\"amount\":\"5.29\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"PANOLINI BABY WIPES 20PC\",\"amount\":\"1.95\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"7.24\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"14:04:21\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-italy.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"\",\"items\":[{\"label\":\"ACQUA S.ANGELO NATUR\",\"amount\":\"1,32\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\"},{\"label\":\"LINDT TAVOLETTA LATT\",\"amount\":\"2,85\"},{\"label\":\"CRIK CROK STILE FATT\",\"amount\":\"2,85\"},{\"label\":\"MELE GRANNY SMITH [C]\",\"amount\":\"1,53\"},{\"label\":\"IVA\",\"amount\":\"1,12\"}],\"printedTotal\":\"11,85\",\"moneyInHand\":\"11,85\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"DOCUMENTO COMMERCIALE di vendita o prestazione\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ACQUA S.ANGELO NATUR\",\"amount\":\"1,32\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"LINDT TAVOLETTA LATT\",\"amount\":\"2,85\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"CRIK CROK STILE FATT\",\"amount\":\"2,85\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MELE GRANNY SMITH [C]\",\"amount\":\"1,53\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"IVA\",\"amount\":\"1,12\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"11,85\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-netherlands.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"items\":[{\"label\":\"MIRAS OLJUFOLIE (GLAS) 1L\",\"amount\":\"3,99\"},{\"label\":\"MERAY TRAKYA POMPOENPIT 200\",\"amount\":\"1,99\"},{\"label\":\"PINAR POMPOENPITTEN 200G\",\"amount\":\"1,99\"},{\"label\":\"ULKER PETIBOR BISKUVI 1KG\",\"amount\":\"2,49\"},{\"label\":\"BROOD SIMIT\",\"amount\":\"3,75\"},{\"label\":\"BTW Bedrag\",\"amount\":\"1,17\"}],\"printedTotal\":\"14,21\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"MIRAS OLIJFOLIE (GLAS) 1L\",\"amount\":\"3,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"MERAY TRAKYA POMPOENPIT 200\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"PINAR POMPOENPITTEN 200G\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"ULKER PETIBOR BISKUVI 1KG\",\"amount\":\"2,49\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"BROOD SIMIT\",\"amount\":\"3,75\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"5 x 0,75\",\"amount\":\"3,75\",\"quantity\":5.0,\"unit\":\"\"},{\"label\":\"BTW Bedrag:\",\"amount\":\"1,17\",\"quantity\":1.0,\"unit\":\"\"}],\"printedTotal\":\"14,21\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-poland.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"PLN\",\"label\":\"PARAGON FISKALNY\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"ChlebPszen-Żyt 550g\",\"amount\":\"1,99\"},{\"label\":\"Ser ż.Swiat. 150g\",\"amount\":\"3,29\"},{\"label\":\"Połędw łos 100g\",\"amount\":\"4,99\"},{\"label\":\"Rabat\",\"amount\":\"-2,00\"},{\"label\":\"SPRZEDAZ OPODATKOWANA\",\"amount\":\"8,27\"},{\"label\":\"PTU C 5,00 %\",\"amount\":\"0,39\"},{\"label\":\"SUMA PTU\",\"amount\":\"0,39\"}],\"printedTotal\":\"8,27\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"PLN\",\"label\":\"PARAGON FISKALNY\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ChlebPszen-Żyt550g\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Ser ż.Swiat. 150g\",\"amount\":\"3,29\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Połędw łos 100g\",\"amount\":\"4,99\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Rabat\",\"amount\":\"-2,00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SPRZEDAZ OPODATKOWANA C\",\"amount\":\"8,27\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"PTU C 5,00 %\",\"amount\":\"0,39\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SUMA PTU\",\"amount\":\"0,39\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"8,27\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"2020-01-09 13:18\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "shelf-chicken.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"TroeKyrobo\",\"amount\":\"419.99\"}],\"printedTotal\":\"419.99\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"BYN\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ТРОЕКУРОВО\",\"amount\":\"419\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"419\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "shelf-cola.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"1.5L COCA REGULAR PET\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"1.5L COCA REGULAR PET\",\"amount\":\"2.09\"}],\"printedTotal\":\"2.09\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"1.5L COCA REGULAR PET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"1.5L COCA REGULAR PET\",\"amount\":\"2.09\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"1.393/l\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "shelf-kleenex.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Kleenex T/tissue White 24pk\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"11\",\"items\":[{\"label\":\"Kleenex T/tissue White 24pk\",\"amount\":\"11\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Kleenex T/tissue White 24pk\",\"price\":\"16\",\"percentOff\":0.0,\"salePrice\":\"11\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "board-secaucus.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Secaucus - Departures\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"6:46\",\"nowTime\":\"6:49\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Secaucus - Departures\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"6:46\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "board-uk-station.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Departure\",\"targetTime\":\"07:02\",\"nowTime\":\"07:02\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Departures\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"07:01\",\"nowTime\":\"07:02\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-korea.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"KRW\",\"label\":\"\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"피자 토르티야\",\"amount\":\"29,000\"},{\"label\":\"토마토 파스타\",\"amount\":\"14,000\"},{\"label\":\"수제 돈가스\",\"amount\":\"13,000\"},{\"label\":\"새우 살시시 샐러드\",\"amount\":\"14,000\"},{\"label\":\"콜라\",\"amount\":\"6,000\"},{\"label\":\"부가가치세\",\"amount\":\"6,906\"}],\"printedTotal\":\"76,000\",\"moneyInHand\":\"76,000\",\"targetTime\":\"\",\"nowTime\":\"2025-10-04 12:33:37\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"패퍼로니 햄\",\"amount\":\"29,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"토마토 파스타\",\"amount\":\"14,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"수제 돈가스\",\"amount\":\"13,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"새우 살시시 샐러드\",\"amount\":\"14,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"콜라\",\"amount\":\"6,000\",\"quantity\":3.0,\"unit\":\"\"},{\"label\":\"부가가치세\",\"amount\":\"69,094\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"세\",\"amount\":\"6,906\",\"quantity\":1.0,\"unit\":\"\"}],\"printedTotal\":\"76,000\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"2025-10-04 12:33:37\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-nl-cafe.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"RESTAURANT 'T STADSHUYS\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"Betaling\",\"amount\":\"15,20\"}],\"printedTotal\":\"15,20\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"RESTAURANT 'T STADSHUYS\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"\",\"amount\":\"15,20\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"15,20\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-nl-restaurant.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Chinees Restaurant Ying Ping\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"[No specific items listed]\",\"amount\":\"29,65\"}],\"printedTotal\":\"29,65\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Chinees Restaurant Ying Ping\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"[No items listed]\",\"amount\":\"29,65\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"29,65\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"17:20\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-nl-toys.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Speelgoed\",\"price\":\"\",\"percentOff\":14,\"salePrice\":\"3,40\",\"items\":[{\"label\":\"Speelgoed\",\"amount\":\"3,40\"}],\"printedTotal\":\"3,40\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"JAGER SPEELGOED\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Speelgoed\",\"amount\":\"3,40\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"3,40\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"16:40\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "receipt-swiss-hotel.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"CHF\",\"label\":\"Berghotel Grosse Scheidegg\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"2xLatte Macchiato\",\"amount\":\"9.00\"},{\"label\":\"1xGloki\",\"amount\":\"5.00\"},{\"label\":\"1xSchweinschnitzel\",\"amount\":\"22.00\"},{\"label\":\"1xChässpätzli\",\"amount\":\"18.50\"},{\"label\":\"Incl. 7.6% MwSt\",\"amount\":\"3.85\"}],\"printedTotal\":\"54.50\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"CHF\",\"label\":\"Berghotel Grosse Scheidegg\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"2xLatte Macchiato\",\"amount\":\"9.00\",\"quantity\":2.0,\"unit\":\"item\"},{\"label\":\"1xGloki\",\"amount\":\"5.00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"1xSchweinschnitzel\",\"amount\":\"22.00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"1xChässpätzli\",\"amount\":\"18.50\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Incl. 7.6% MwSt\",\"amount\":\"3.85\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"54.50\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "tag-console.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"399.99\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"amount\":\"399.99\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"399.99\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"amount\":\"399.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"399.99\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "tag-game.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII\",\"amount\":\"59.99\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII\",\"amount\":\"59.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 1,
    "photo": "tag-shoes.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"ZAPATOS COMUNION NIÑ@\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"RESTOS DE SERIE ZAPATOS COMUNION NIÑ@\",\"amount\":\"20\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"ZAPATOS COMUNION NIÑ@\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ZAPATOS COMUNION NIÑ@\",\"amount\":\"20\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "bill.png",
    "served": "device",
-   "raw": "{\"kind\":\"bill\",\"currency\":\"USD\",\"label\":\"Northgrid Energy\",\"amountDue\":\"84.20\",\"dueDate\":\"2026-11-28\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"bill\",\"currency\":\"USD\",\"label\":\"Northgrid Energy\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"84.20\",\"dueDate\":\"2026-11-28\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "departures.png",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Leeds\",\"targetTime\":\"17:45\",\"nowTime\":\"\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Leeds\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"17:45\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-messy.png",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FRESHWAY FOODS\",\"items\":[{\"label\":\"Oat milk 1L\",\"amount\":\"2.79\"},{\"label\":\"Chicken thighs\",\"amount\":\"6.40\"},{\"label\":\"Basmati rice 1kg\",\"amount\":\"3.15\"},{\"label\":\"Tomatoes\",\"amount\":\"1.92\"},{\"label\":\"SALES TAX 8%\",\"amount\":\"1.14\"}],\"printedTotal\":\"15.40\",\"moneyInHand\":\"0.00\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FRESHWAY FOODS\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Oat milk 1L\",\"amount\":\"2.79\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Chicken thighs\",\"amount\":\"6.40\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Basmati rice 1kg\",\"amount\":\"3.15\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Tomatoes\",\"amount\":\"1.92\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SALES TAX 8%\",\"amount\":\"1.14\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"15.40\",\"moneyInHand\":\"15.40\",\"targetTime\":\"\",\"nowTime\":\"18:42\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt.png",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"CORNER MARKET\",\"items\":[{\"label\":\"Milk 2L\",\"amount\":\"3.49\"},{\"label\":\"Sourdough loaf\",\"amount\":\"4.25\"},{\"label\":\"Eggs dozen\",\"amount\":\"5.10\"},{\"label\":\"Bananas\",\"amount\":\"1.86\"},{\"label\":\"Coffee beans\",\"amount\":\"11.99\"}],\"printedTotal\":\"26.69\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"CORNER MARKET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Milk 2L\",\"amount\":\"3.49\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Sourdough loaf\",\"amount\":\"4.25\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Eggs dozen\",\"amount\":\"5.10\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Bananas\",\"amount\":\"1.86\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Coffee beans\",\"amount\":\"11.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"26.69\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "sale-tag.png",
    "served": "device",
-   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Running shoes\",\"price\":\"80.00\",\"percentOff\":25,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Running shoes\",\"price\":\"80.00\",\"percentOff\":25.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "shelf.png",
    "served": "device",
-   "raw": "{\"kind\":\"compare\",\"currency\":\"GBP\",\"label\":\"Basmati Rice\",\"items\":[{\"label\":\"Basmati Rice\",\"amount\":\"2.50\",\"quantity\":500,\"unit\":\"g\"},{\"label\":\"Basmati Rice\",\"amount\":\"4.20\",\"quantity\":1,\"unit\":\"kg\"}]}"
+   "raw": "{\"kind\":\"compare\",\"currency\":\"GBP\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Basmati Rice\",\"amount\":\"2.50\",\"quantity\":500.0,\"unit\":\"g\"},{\"label\":\"Basmati Rice\",\"amount\":\"4.20\",\"quantity\":1.0,\"unit\":\"kg\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "board-kitchener.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Kitchener\",\"targetTime\":\"11:10\",\"nowTime\":\"10:54:30\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Kitchener\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"11:05\",\"nowTime\":\"10:54:30\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "board-paddington.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"1st\",\"targetTime\":\"21:45\",\"nowTime\":\"21:14.27\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Platform 1\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"21:14.27\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "board-penzance.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Penzance\",\"targetTime\":\"23:45\",\"nowTime\":\"23:10:45\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Penzance\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"23:45\",\"nowTime\":\"23:10:45\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-curacao.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FISCAL INVOICE\",\"items\":[{\"label\":\"PANOLINI BABY WIPES 72PC\",\"amount\":\"5.29\"},{\"label\":\"PANOLINI BABY WIPES 20PC\",\"amount\":\"1.95\"}],\"printedTotal\":\"7.24\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"BON BINI SUPERMARKET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"PANOLINI BABY WIPES 72PC\",\"amount\":\"5.29\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"PANOLINI BABY WIPES 20PC\",\"amount\":\"1.95\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"7.24\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"14:04:21\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-italy.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"\",\"items\":[{\"label\":\"ACQUA S.ANGELO NATUR\",\"amount\":\"1,32\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\"},{\"label\":\"LINDT TAVOLETTA LATT\",\"amount\":\"2,85\"},{\"label\":\"CRIK CROK STILE FATT\",\"amount\":\"2,85\"},{\"label\":\"MELE GRANNY SMITH [C]\",\"amount\":\"1,53\"},{\"label\":\"IVA\",\"amount\":\"1,12\"}],\"printedTotal\":\"11,85\",\"moneyInHand\":\"11,85\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"DOCUMENTO COMMERCIALE di vendita o prestazione\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ACQUA S.ANGELO NATUR\",\"amount\":\"1,32\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"LINDT TAVOLETTA LATT\",\"amount\":\"2,85\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"CRIK CROK STILE FATT\",\"amount\":\"2,85\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MELE GRANNY SMITH [C]\",\"amount\":\"1,53\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"IVA\",\"amount\":\"1,12\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"11,85\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-netherlands.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"items\":[{\"label\":\"MIRAS OLJUFOLIE (GLAS) 1L\",\"amount\":\"3,99\"},{\"label\":\"MERAY TRAKYA POMPOENPIT 200\",\"amount\":\"1,99\"},{\"label\":\"PINAR POMPOENPITTEN 200G\",\"amount\":\"1,99\"},{\"label\":\"ULKER PETIBOR BISKUVI 1KG\",\"amount\":\"2,49\"},{\"label\":\"BROOD SIMIT\",\"amount\":\"3,75\"},{\"label\":\"BTW Bedrag\",\"amount\":\"1,17\"}],\"printedTotal\":\"14,21\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"MIRAS OLIJFOLIE (GLAS) 1L\",\"amount\":\"3,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"MERAY TRAKYA POMPOENPIT 200\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"PINAR POMPOENPITTEN 200G\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"ULKER PETIBOR BISKUVI 1KG\",\"amount\":\"2,49\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"BROOD SIMIT\",\"amount\":\"3,75\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"5 x 0,75\",\"amount\":\"3,75\",\"quantity\":5.0,\"unit\":\"\"},{\"label\":\"BTW Bedrag:\",\"amount\":\"1,17\",\"quantity\":1.0,\"unit\":\"\"}],\"printedTotal\":\"14,21\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-poland.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"PLN\",\"label\":\"PARAGON FISKALNY\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"ChlebPszen-Żyt 550g\",\"amount\":\"1,99\"},{\"label\":\"Ser ż.Swiat. 150g\",\"amount\":\"3,29\"},{\"label\":\"Połędw łos 100g\",\"amount\":\"4,99\"},{\"label\":\"Rabat\",\"amount\":\"-2,00\"},{\"label\":\"SPRZEDAZ OPODATKOWANA\",\"amount\":\"8,27\"},{\"label\":\"PTU C 5,00 %\",\"amount\":\"0,39\"},{\"label\":\"SUMA PTU\",\"amount\":\"0,39\"}],\"printedTotal\":\"8,27\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"PLN\",\"label\":\"PARAGON FISKALNY\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ChlebPszen-Żyt550g\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Ser ż.Swiat. 150g\",\"amount\":\"3,29\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Połędw łos 100g\",\"amount\":\"4,99\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Rabat\",\"amount\":\"-2,00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SPRZEDAZ OPODATKOWANA C\",\"amount\":\"8,27\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"PTU C 5,00 %\",\"amount\":\"0,39\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SUMA PTU\",\"amount\":\"0,39\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"8,27\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"2020-01-09 13:18\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "shelf-chicken.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"TroeKyrobo\",\"amount\":\"419.99\"}],\"printedTotal\":\"419.99\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"BYN\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ТРОЕКУРОВО\",\"amount\":\"419\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"419\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "shelf-cola.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"1.5L COCA REGULAR PET\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"1.5L COCA REGULAR PET\",\"amount\":\"2.09\"}],\"printedTotal\":\"2.09\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"1.5L COCA REGULAR PET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"1.5L COCA REGULAR PET\",\"amount\":\"2.09\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"1.393/l\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "shelf-kleenex.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Kleenex T/tissue White 24pk\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"11\",\"items\":[{\"label\":\"Kleenex T/tissue White 24pk\",\"amount\":\"11\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Kleenex T/tissue White 24pk\",\"price\":\"16\",\"percentOff\":0.0,\"salePrice\":\"11\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "board-secaucus.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Secaucus - Departures\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"6:46\",\"nowTime\":\"6:49\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Secaucus - Departures\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"6:46\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "board-uk-station.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Departure\",\"targetTime\":\"07:02\",\"nowTime\":\"07:02\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Departures\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"07:01\",\"nowTime\":\"07:02\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-korea.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"KRW\",\"label\":\"\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"피자 토르티야\",\"amount\":\"29,000\"},{\"label\":\"토마토 파스타\",\"amount\":\"14,000\"},{\"label\":\"수제 돈가스\",\"amount\":\"13,000\"},{\"label\":\"새우 살시시 샐러드\",\"amount\":\"14,000\"},{\"label\":\"콜라\",\"amount\":\"6,000\"},{\"label\":\"부가가치세\",\"amount\":\"6,906\"}],\"printedTotal\":\"76,000\",\"moneyInHand\":\"76,000\",\"targetTime\":\"\",\"nowTime\":\"2025-10-04 12:33:37\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"패퍼로니 햄\",\"amount\":\"29,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"토마토 파스타\",\"amount\":\"14,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"수제 돈가스\",\"amount\":\"13,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"새우 살시시 샐러드\",\"amount\":\"14,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"콜라\",\"amount\":\"6,000\",\"quantity\":3.0,\"unit\":\"\"},{\"label\":\"부가가치세\",\"amount\":\"69,094\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"세\",\"amount\":\"6,906\",\"quantity\":1.0,\"unit\":\"\"}],\"printedTotal\":\"76,000\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"2025-10-04 12:33:37\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-nl-cafe.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"RESTAURANT 'T STADSHUYS\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"Betaling\",\"amount\":\"15,20\"}],\"printedTotal\":\"15,20\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"RESTAURANT 'T STADSHUYS\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"\",\"amount\":\"15,20\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"15,20\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-nl-restaurant.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Chinees Restaurant Ying Ping\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"[No specific items listed]\",\"amount\":\"29,65\"}],\"printedTotal\":\"29,65\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Chinees Restaurant Ying Ping\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"[No items listed]\",\"amount\":\"29,65\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"29,65\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"17:20\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "receipt-nl-toys.jpg",
-   "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Speelgoed\",\"price\":\"\",\"percentOff\":14,\"salePrice\":\"3,40\",\"items\":[{\"label\":\"Speelgoed\",\"amount\":\"3,40\"}],\"printedTotal\":\"3,40\",\"moneyInHand\":\"\"}"
+   "served": "timeout",
+   "raw": ""
   },
   {
    "run": 2,
    "photo": "receipt-swiss-hotel.jpg",
-   "served": "error",
-   "raw": "[ErrorCode 30] Background usage is blocked. Please use the API when your app is in the foreground instead."
+   "served": "device",
+   "raw": "{\"kind\":\"total\",\"currency\":\"CHF\",\"label\":\"Berghotel Grosse Scheidegg\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"2xLatte Macchiato\",\"amount\":\"9.00\",\"quantity\":2.0,\"unit\":\"item\"},{\"label\":\"1xGloki\",\"amount\":\"5.00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"1xSchweinschnitzel\",\"amount\":\"22.00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"1xChässpätzli\",\"amount\":\"18.50\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Incl. 7.6% MwSt\",\"amount\":\"3.85\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"54.50\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "tag-console.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"399.99\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"amount\":\"399.99\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"399.99\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"amount\":\"399.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"399.99\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "tag-game.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII\",\"amount\":\"59.99\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII\",\"amount\":\"59.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 2,
    "photo": "tag-shoes.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"ZAPATOS COMUNION NIÑ@\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"RESTOS DE SERIE ZAPATOS COMUNION NIÑ@\",\"amount\":\"20\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"ZAPATOS COMUNION NIÑ@\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ZAPATOS COMUNION NIÑ@\",\"amount\":\"20\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "bill.png",
    "served": "device",
-   "raw": "{\"kind\":\"bill\",\"currency\":\"USD\",\"label\":\"Northgrid Energy\",\"amountDue\":\"84.20\",\"dueDate\":\"2026-11-28\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"bill\",\"currency\":\"USD\",\"label\":\"Northgrid Energy\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"84.20\",\"dueDate\":\"2026-11-28\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "departures.png",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Leeds\",\"targetTime\":\"17:45\",\"nowTime\":\"\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Leeds\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"17:45\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-messy.png",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FRESHWAY FOODS\",\"items\":[{\"label\":\"Oat milk 1L\",\"amount\":\"2.79\"},{\"label\":\"Chicken thighs\",\"amount\":\"6.40\"},{\"label\":\"Basmati rice 1kg\",\"amount\":\"3.15\"},{\"label\":\"Tomatoes\",\"amount\":\"1.92\"},{\"label\":\"SALES TAX 8%\",\"amount\":\"1.14\"}],\"printedTotal\":\"15.40\",\"moneyInHand\":\"0.00\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FRESHWAY FOODS\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Oat milk 1L\",\"amount\":\"2.79\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Chicken thighs\",\"amount\":\"6.40\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Basmati rice 1kg\",\"amount\":\"3.15\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Tomatoes\",\"amount\":\"1.92\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SALES TAX 8%\",\"amount\":\"1.14\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"15.40\",\"moneyInHand\":\"15.40\",\"targetTime\":\"\",\"nowTime\":\"18:42\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt.png",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"CORNER MARKET\",\"items\":[{\"label\":\"Milk 2L\",\"amount\":\"3.49\"},{\"label\":\"Sourdough loaf\",\"amount\":\"4.25\"},{\"label\":\"Eggs dozen\",\"amount\":\"5.10\"},{\"label\":\"Bananas\",\"amount\":\"1.86\"},{\"label\":\"Coffee beans\",\"amount\":\"11.99\"}],\"printedTotal\":\"26.69\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"CORNER MARKET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Milk 2L\",\"amount\":\"3.49\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Sourdough loaf\",\"amount\":\"4.25\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Eggs dozen\",\"amount\":\"5.10\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Bananas\",\"amount\":\"1.86\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Coffee beans\",\"amount\":\"11.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"26.69\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "sale-tag.png",
    "served": "device",
-   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Running shoes\",\"price\":\"80.00\",\"percentOff\":25,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Running shoes\",\"price\":\"80.00\",\"percentOff\":25.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "shelf.png",
    "served": "device",
-   "raw": "{\"kind\":\"compare\",\"currency\":\"GBP\",\"label\":\"Basmati Rice\",\"items\":[{\"label\":\"Basmati Rice\",\"amount\":\"2.50\",\"quantity\":500,\"unit\":\"g\"},{\"label\":\"Basmati Rice\",\"amount\":\"4.20\",\"quantity\":1,\"unit\":\"kg\"}]}"
+   "raw": "{\"kind\":\"compare\",\"currency\":\"GBP\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Basmati Rice\",\"amount\":\"2.50\",\"quantity\":500.0,\"unit\":\"g\"},{\"label\":\"Basmati Rice\",\"amount\":\"4.20\",\"quantity\":1.0,\"unit\":\"kg\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "board-kitchener.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Kitchener\",\"targetTime\":\"11:10\",\"nowTime\":\"10:54:30\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Kitchener\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"11:05\",\"nowTime\":\"10:54:30\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "board-paddington.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"1st\",\"targetTime\":\"21:45\",\"nowTime\":\"21:14.27\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Platform 1\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"21:14.27\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "board-penzance.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Penzance\",\"targetTime\":\"23:45\",\"nowTime\":\"23:10:45\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Penzance\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"23:45\",\"nowTime\":\"23:10:45\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-curacao.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"FISCAL INVOICE\",\"items\":[{\"label\":\"PANOLINI BABY WIPES 72PC\",\"amount\":\"5.29\"},{\"label\":\"PANOLINI BABY WIPES 20PC\",\"amount\":\"1.95\"}],\"printedTotal\":\"7.24\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"BON BINI SUPERMARKET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"PANOLINI BABY WIPES 72PC\",\"amount\":\"5.29\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"PANOLINI BABY WIPES 20PC\",\"amount\":\"1.95\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"7.24\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"14:04:21\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-italy.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"\",\"items\":[{\"label\":\"ACQUA S.ANGELO NATUR\",\"amount\":\"1,32\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\"},{\"label\":\"LINDT TAVOLETTA LATT\",\"amount\":\"2,85\"},{\"label\":\"CRIK CROK STILE FATT\",\"amount\":\"2,85\"},{\"label\":\"MELE GRANNY SMITH [C]\",\"amount\":\"1,53\"},{\"label\":\"IVA\",\"amount\":\"1,12\"}],\"printedTotal\":\"11,85\",\"moneyInHand\":\"11,85\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"DOCUMENTO COMMERCIALE di vendita o prestazione\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ACQUA S.ANGELO NATUR\",\"amount\":\"1,32\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MILK PRO PORRIDGE AV\",\"amount\":\"1,65\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"LINDT TAVOLETTA LATT\",\"amount\":\"2,85\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"CRIK CROK STILE FATT\",\"amount\":\"2,85\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"MELE GRANNY SMITH [C]\",\"amount\":\"1,53\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"IVA\",\"amount\":\"1,12\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"11,85\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-netherlands.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"items\":[{\"label\":\"MIRAS OLJUFOLIE (GLAS) 1L\",\"amount\":\"3,99\"},{\"label\":\"MERAY TRAKYA POMPOENPIT 200\",\"amount\":\"1,99\"},{\"label\":\"PINAR POMPOENPITTEN 200G\",\"amount\":\"1,99\"},{\"label\":\"ULKER PETIBOR BISKUVI 1KG\",\"amount\":\"2,49\"},{\"label\":\"BROOD SIMIT\",\"amount\":\"3,75\"},{\"label\":\"BTW Bedrag\",\"amount\":\"1,17\"}],\"printedTotal\":\"14,21\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"MIRAS OLIJFOLIE (GLAS) 1L\",\"amount\":\"3,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"MERAY TRAKYA POMPOENPIT 200\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"PINAR POMPOENPITTEN 200G\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"ULKER PETIBOR BISKUVI 1KG\",\"amount\":\"2,49\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"BROOD SIMIT\",\"amount\":\"3,75\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"5 x 0,75\",\"amount\":\"3,75\",\"quantity\":5.0,\"unit\":\"\"},{\"label\":\"BTW Bedrag:\",\"amount\":\"1,17\",\"quantity\":1.0,\"unit\":\"\"}],\"printedTotal\":\"14,21\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-poland.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"PLN\",\"label\":\"PARAGON FISKALNY\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"ChlebPszen-Żyt 550g\",\"amount\":\"1,99\"},{\"label\":\"Ser ż.Swiat. 150g\",\"amount\":\"3,29\"},{\"label\":\"Połędw łos 100g\",\"amount\":\"4,99\"},{\"label\":\"Rabat\",\"amount\":\"-2,00\"},{\"label\":\"SPRZEDAZ OPODATKOWANA\",\"amount\":\"8,27\"},{\"label\":\"PTU C 5,00 %\",\"amount\":\"0,39\"},{\"label\":\"SUMA PTU\",\"amount\":\"0,39\"}],\"printedTotal\":\"8,27\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"PLN\",\"label\":\"PARAGON FISKALNY\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ChlebPszen-Żyt550g\",\"amount\":\"1,99\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Ser ż.Swiat. 150g\",\"amount\":\"3,29\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Połędw łos 100g\",\"amount\":\"4,99\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Rabat\",\"amount\":\"-2,00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SPRZEDAZ OPODATKOWANA C\",\"amount\":\"8,27\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"PTU C 5,00 %\",\"amount\":\"0,39\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"SUMA PTU\",\"amount\":\"0,39\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"8,27\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"2020-01-09 13:18\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "shelf-chicken.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"TroeKyrobo\",\"amount\":\"419.99\"}],\"printedTotal\":\"419.99\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"BYN\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ТРОЕКУРОВО\",\"amount\":\"419\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"419\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "shelf-cola.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"1.5L COCA REGULAR PET\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"1.5L COCA REGULAR PET\",\"amount\":\"2.09\"}],\"printedTotal\":\"2.09\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"1.5L COCA REGULAR PET\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"1.5L COCA REGULAR PET\",\"amount\":\"2.09\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"1.393/l\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "shelf-kleenex.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Kleenex T/tissue White 24pk\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"11\",\"items\":[{\"label\":\"Kleenex T/tissue White 24pk\",\"amount\":\"11\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"discount\",\"currency\":\"USD\",\"label\":\"Kleenex T/tissue White 24pk\",\"price\":\"16\",\"percentOff\":0.0,\"salePrice\":\"11\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "board-secaucus.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Secaucus - Departures\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"6:46\",\"nowTime\":\"6:49\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Secaucus - Departures\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"6:46\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "board-uk-station.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Departure\",\"targetTime\":\"07:02\",\"nowTime\":\"07:02\"}"
+   "raw": "{\"kind\":\"time\",\"currency\":\"\",\"label\":\"Departures\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"07:01\",\"nowTime\":\"07:02\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-korea.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"KRW\",\"label\":\"\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"피자 토르티야\",\"amount\":\"29,000\"},{\"label\":\"토마토 파스타\",\"amount\":\"14,000\"},{\"label\":\"수제 돈가스\",\"amount\":\"13,000\"},{\"label\":\"새우 살시시 샐러드\",\"amount\":\"14,000\"},{\"label\":\"콜라\",\"amount\":\"6,000\"},{\"label\":\"부가가치세\",\"amount\":\"6,906\"}],\"printedTotal\":\"76,000\",\"moneyInHand\":\"76,000\",\"targetTime\":\"\",\"nowTime\":\"2025-10-04 12:33:37\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"패퍼로니 햄\",\"amount\":\"29,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"토마토 파스타\",\"amount\":\"14,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"수제 돈가스\",\"amount\":\"13,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"새우 살시시 샐러드\",\"amount\":\"14,000\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"콜라\",\"amount\":\"6,000\",\"quantity\":3.0,\"unit\":\"\"},{\"label\":\"부가가치세\",\"amount\":\"69,094\",\"quantity\":1.0,\"unit\":\"\"},{\"label\":\"세\",\"amount\":\"6,906\",\"quantity\":1.0,\"unit\":\"\"}],\"printedTotal\":\"76,000\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"2025-10-04 12:33:37\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-nl-cafe.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"RESTAURANT 'T STADSHUYS\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"Betaling\",\"amount\":\"15,20\"}],\"printedTotal\":\"15,20\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"RESTAURANT 'T STADSHUYS\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"\",\"amount\":\"15,20\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"15,20\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-nl-restaurant.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Chinees Restaurant Ying Ping\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"[No specific items listed]\",\"amount\":\"29,65\"}],\"printedTotal\":\"29,65\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Chinees Restaurant Ying Ping\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"[No items listed]\",\"amount\":\"29,65\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"29,65\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"17:20\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-nl-toys.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"Speelgoed\",\"price\":\"\",\"percentOff\":14,\"salePrice\":\"3,40\",\"items\":[{\"label\":\"Speelgoed\",\"amount\":\"3,40\"}],\"printedTotal\":\"3,40\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"\",\"label\":\"JAGER SPEELGOED\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Speelgoed\",\"amount\":\"3,40\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"3,40\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"16:40\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "receipt-swiss-hotel.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"CHF\",\"label\":\"Berghotel Grosse Scheidegg\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"2xLatte Macchiato\",\"amount\":\"9.00\"},{\"label\":\"1xGloki\",\"amount\":\"5.00\"},{\"label\":\"1xSchweinschnitzel\",\"amount\":\"22.00\"},{\"label\":\"1xChässpätzli\",\"amount\":\"18.50\"},{\"label\":\"Incl. 7.6% MwSt\",\"amount\":\"3.85\"}],\"printedTotal\":\"54.50\",\"moneyInHand\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"CHF\",\"label\":\"Berghotel Grosse Scheidegg\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"2xLatte Macchiato\",\"amount\":\"9.00\",\"quantity\":2.0,\"unit\":\"item\"},{\"label\":\"1xGloki\",\"amount\":\"5.00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"1xSchweinschnitzel\",\"amount\":\"22.00\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"1xChässpätzli\",\"amount\":\"18.50\",\"quantity\":1.0,\"unit\":\"item\"},{\"label\":\"Incl. 7.6% MwSt\",\"amount\":\"3.85\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"54.50\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "tag-console.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"399.99\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"amount\":\"399.99\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"399.99\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII Special Edition Bundle\",\"amount\":\"399.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"399.99\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "tag-game.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII\",\"amount\":\"59.99\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"USD\",\"label\":\"Xbox 360 Final Fantasy XIII\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"Xbox 360 Final Fantasy XIII\",\"amount\":\"59.99\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   },
   {
    "run": 3,
    "photo": "tag-shoes.jpg",
    "served": "device",
-   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"ZAPATOS COMUNION NIÑ@\",\"price\":\"\",\"percentOff\":0,\"salePrice\":\"\",\"items\":[{\"label\":\"RESTOS DE SERIE ZAPATOS COMUNION NIÑ@\",\"amount\":\"20\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
+   "raw": "{\"kind\":\"total\",\"currency\":\"EUR\",\"label\":\"ZAPATOS COMUNION NIÑ@\",\"price\":\"\",\"percentOff\":0.0,\"salePrice\":\"\",\"items\":[{\"label\":\"ZAPATOS COMUNION NIÑ@\",\"amount\":\"20\",\"quantity\":1.0,\"unit\":\"item\"}],\"printedTotal\":\"\",\"moneyInHand\":\"\",\"targetTime\":\"\",\"nowTime\":\"\",\"amountDue\":\"\",\"dueDate\":\"\",\"minimumDue\":\"\"}"
   }
  ]
 }

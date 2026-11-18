@@ -116,7 +116,7 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
             <input inputMode="decimal" value={t.have} onChange={(e) => setT({ have: e.target.value })} placeholder="10" />
           </Field>
           <Field label="Tax added at the till" hint="Percent. Leave empty if prices already include it." {...f('total.taxPercent')}>
-            <input inputMode="decimal" value={t.taxPercent} onChange={(e) => setT({ taxPercent: e.target.value })} placeholder="0" />
+            <input inputMode="decimal" value={t.taxPercent} onChange={(e) => setT({ taxPercent: e.target.value, printedTotal: '' })} placeholder="0" />
           </Field>
           {currency}
         </div>

@@ -28,7 +28,7 @@ export type Reading = { unsure: string[]; currency?: string } & (
 const NOT_AN_ITEM = /\b(sub\s*-?total|total|change|cash|card|visa|mastercard|amex|debit|credit|tender(ed)?|balance|amount\s+due|paid|payment|rounding)\b/i
 
 /** Tax lines, in the languages of the receipts we have seen. */
-const TAX_LINE = /\b(tax|vat|gst|hst|iva|btw|ptu|mwst|ust|tva|moms)\b/i
+export const TAX_LINE = /\b(tax|vat|gst|hst|iva|btw|ptu|mwst|ust|tva|moms)\b|부가|税/i
 
 /** "5 x 0,75" or "2 @ 1.99": the working-out printed under an item, not an item itself. */
 const WORKING_LINE = /^\W*\d+([.,]\d+)?\s*(kg|g|l)?\s*[x×@]\s*[\d.,]+/i
@@ -95,7 +95,9 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
         .slice(0, 40)
       // On-device, the model sometimes copies a receipt's TOTAL into moneyInHand. Only typed text can state it.
       const have = from === 'text' ? money(raw.moneyInHand) : null
-      const printed = money(raw.printedTotal)
+      // "1.393/l" or "2.50 per kg" is a price per unit printed on a shelf label, not a total to check against.
+      const perUnit = typeof raw.printedTotal === 'string' && /\/|\bper\b/i.test(raw.printedTotal)
+      const printed = perUnit ? null : money(raw.printedTotal)
       // A card slip prints only a total. That total is the one thing bought.
       if (lines.length === 0 && printed !== null) lines = [{ label: label || 'Total', amount: printed }]
       if (lines.length === 0) return null
@@ -113,8 +115,13 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
           // So also try the leading lines alone: the longest run from the top that adds up to the printed total.
           // That is only trusted when the lines left over are themselves a breakdown of the same total
           // (net + tax = total). Otherwise a real item could be dropped to make the sums agree.
-          const leading = lines.map((_, i) => lines.slice(0, i + 1)).reverse()
-            .filter((ls) => Math.abs(sum(lines.slice(ls.length)) - target) <= 1)
+          // The leftover must be at least two lines that sum to the total (net + tax), or must begin with
+          // the total restated. A single leftover line could be a real item, so it is never dropped this way.
+          const leading = lines.map((_, i) => lines.slice(0, i + 1)).reverse().filter((ls) => {
+            const rest = lines.slice(ls.length)
+            const restatesTotal = rest.length >= 2 && Math.abs(parseMoney(rest[0].amount)! - target) <= 1
+            return (rest.length >= 2 && Math.abs(sum(rest) - target) <= 1) || restatesTotal
+          })
           const fixed = [noTax, noWorking, noBoth, ...leading].find((ls) => ls.length > 0 && ls.length < lines.length && Math.abs(sum(ls) - target) <= 1)
           if (fixed) lines = fixed
           // Still disagreeing with the receipt's own total: something was misread or missed.
@@ -128,8 +135,21 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
     case 'time': {
       const target = text(raw.targetTime)
       if (parseClock(target) === null) return null
-      const now = text(raw.nowTime)
-      return { ...base, kind: 'time', label, target, ...(now && parseClock(now) !== null ? { now } : {}) }
+      const nowText = text(raw.nowTime)
+      const now = nowText && parseClock(nowText) !== null ? nowText : undefined
+      if (from === 'photo') {
+        // A busy departure screen is the one kind of photo this app has been seen to read wrongly.
+        // Two tells are flagged rather than trusted:
+        if (now !== undefined && parseClock(now) === parseClock(target)) {
+          // the station clock was taken for the departure time (or the other way round);
+          unsure.push('time.target', 'time.now')
+        } else if (now === undefined) {
+          // no clock was read, so the wait would be worked out from this device's clock,
+          // which is only right if the photo was taken just now.
+          unsure.push('time.now')
+        }
+      }
+      return { ...base, kind: 'time', label, target, ...(now !== undefined ? { now } : {}) }
     }
 
     case 'bill': {
