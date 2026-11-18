@@ -140,7 +140,7 @@ Three of those failures have since been fixed in code (total-only slips, the "6 
 
 ### On a phone: Gemini Nano 4 on a Pixel 11 Pro
 
-All 26 test photographs were run through the Android app on a real Pixel 11 Pro, in `ONLY_ON_DEVICE` mode, three times each (78 reads). The raw model outputs are saved in [`eval-results/pixel-11-pro-on-device.json`](eval-results/pixel-11-pro-on-device.json) and scored by [`src/eval/phone.test.ts`](src/eval/phone.test.ts) with the same checks as everything else (`npm test` prints the table).
+All 26 test photographs were run through the Android app on a real Pixel 11 Pro, in `ONLY_ON_DEVICE` mode, three times each (78 reads). The raw model outputs are saved in [`eval-results/pixel-11-pro-on-device.json`](eval-results/pixel-11-pro-on-device.json) and scored by [`eval-results/phone.test.ts`](eval-results/phone.test.ts) with the same checks as everything else (`npm test` prints the table).
 
 | Photos, 3 runs each | Right | Declined or flagged | Wrong answer shown |
 |---|---|---|---|

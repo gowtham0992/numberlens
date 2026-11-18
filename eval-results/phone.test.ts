@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { toReading } from '../engine/interpret'
-import { CASES } from './cases'
+import { toReading } from '../src/engine/interpret'
+import { CASES } from '../src/eval/cases'
 
 /**
  * Scores the raw model outputs recorded on a real phone (eval-results/) with
