@@ -291,6 +291,15 @@ describe('toReading: the model is an unreliable reader', () => {
     expect(r).toMatchObject({ kind: 'total', unsure: [] })
     expect(r?.kind === 'total' && r.printedTotal).toBeUndefined()
   })
+  it('trusts neither figure when a label’s percent and its new price disagree', () => {
+    expect(read({ kind: 'discount', price: '40', percentOff: 30, salePrice: '35' }))
+      .toMatchObject({ percentOff: '', now: '', unsure: ['discount.percentOff', 'discount.now'] })
+    expect(read({ kind: 'discount', price: '40', percentOff: 30, salePrice: '28' })).toMatchObject({ percentOff: '30', now: '', unsure: [] })
+  })
+  it('does not treat two leftover lines as a restated total: the second could be a real item', () => {
+    const r = read({ kind: 'total', printedTotal: '10.00', items: [{ label: 'A', amount: '10.00' }, { label: 'B', amount: '10.00' }, { label: 'Tax', amount: '1.00' }] })
+    expect(r?.unsure).toEqual(['total.items'])
+  })
   it('keeps a stated current time', () => {
     expect(read({ kind: 'time', label: 'Train', targetTime: '5:45 pm', nowTime: '4:10 pm' }))
       .toMatchObject({ kind: 'time', target: '5:45 pm', now: '4:10 pm' })
@@ -381,6 +390,28 @@ describe('tell: the answer in words', () => {
     const d = emptyDraft()
     d.total = { items: [{ label: 'Coffee', amount: '5.00', off: true }, { label: 'Cake', amount: '15.00' }], have: '', taxPercent: '', printedTotal: '100.00' }
     expect(tell('total', d, anchors, TODAY).told!.headline).toBe('It comes to $95')
+  })
+  it('keeps the basket on screen when everything is set aside, so things can be tapped back', () => {
+    const d = emptyDraft()
+    d.total = { items: [{ label: 'Milk', amount: '1.89', off: true }, { label: 'Bread', amount: '2.50', off: true }], have: '10', taxPercent: '', printedTotal: '' }
+    const told = tell('total', d, anchors, TODAY).told!
+    expect(told.headline).toBe('Nothing left in the basket')
+    expect(told.answer.kind === 'total' && told.answer.lines.length).toBe(2)
+  })
+  it('never makes the total go UP when an item is set aside on a receipt whose lines disagree', () => {
+    const d = emptyDraft()
+    d.total = { items: [{ label: 'A', amount: '10.00', off: true }, { label: 'B', amount: '10.00' }], have: '', taxPercent: '', printedTotal: '8.00' }
+    expect(tell('total', d, anchors, TODAY).told!.headline).toBe('It comes to $4')
+  })
+  it('leaves a flagged time blank instead of quietly using this device’s clock', () => {
+    const next = applyReading(emptyDraft(), { kind: 'time', label: 'Platform 1', target: '21:14', unsure: ['time.now'] })
+    expect(next.time.now).toBe('')
+    expect(tell('time', next, anchors, TODAY).told).toBeNull()
+  })
+  it('prints yen with no decimals', () => {
+    const d = emptyDraft('JPY')
+    d.discount = { label: '', price: '150', percentOff: '15', now: '' }
+    expect(tell('discount', d, anchors, TODAY).told!.headline).not.toContain('.')
   })
   it('says when a bill is late', () => {
     const d = emptyDraft()

@@ -64,11 +64,13 @@ export function parseMoney(input: string | number): Cents | null {
 
 export function formatMoney(cents: Cents, currency = 'USD'): string {
   try {
+    // Yen and won have no smaller unit: never print ¥127.50.
+    const whole = new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits === 0
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency,
-      minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: whole || cents % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: whole ? 0 : 2,
     }).format(cents / 100)
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency}`

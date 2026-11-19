@@ -31,7 +31,7 @@ interface AndroidHost {
   download(id: string): void
   generate(id: string, requestJson: string): void
   config(id: string): void
-  speak(id: string, text: string): void
+  speak(id: string, text: string, rate: number): void
   stopSpeaking(): void
 }
 
@@ -105,15 +105,20 @@ if (typeof window !== 'undefined') {
  * Call into Kotlin and wait for its answer. Every call has a time limit, so a
  * call Kotlin never answers fails cleanly instead of leaving the screen stuck.
  */
-function call<T>(start: (h: AndroidHost, id: string) => void, options: { progress?: (fraction: number) => void; timeoutMs?: number } = {}): Promise<T> {
+function call<T>(start: (h: AndroidHost, id: string) => void, options: { progress?: (fraction: number) => void; timeoutMs?: number; idleMs?: number } = {}): Promise<T> {
   const h = host()
   if (!h) return Promise.reject(new Error('Not running in the Android app'))
   const id = `nl${++nextId}`
   return new Promise<T>((resolve, reject) => {
-    const timer = options.timeoutMs
-      ? setTimeout(() => { pending.delete(id); reject(new Error('The phone did not answer in time')) }, options.timeoutMs)
-      : undefined
-    pending.set(id, { resolve: resolve as (value: unknown) => void, progress: options.progress, timer })
+    const limit = options.timeoutMs ?? options.idleMs
+    const arm = () => (limit ? setTimeout(() => { pending.delete(id); reject(new Error('The phone did not answer in time')) }, limit) : undefined)
+    const entry: Pending = { resolve: resolve as (value: unknown) => void, timer: arm() }
+    // With idleMs, the clock restarts each time progress is reported: a long download is fine, a stalled one is not.
+    entry.progress = (fraction) => {
+      if (options.idleMs) { clearTimeout(entry.timer); entry.timer = arm() }
+      options.progress?.(fraction)
+    }
+    pending.set(id, entry)
     start(h, id)
   })
 }
@@ -132,8 +137,8 @@ export function nativeConfig(): Promise<Record<string, string>> {
 }
 
 /** Say something with Android's own voice. Resolves when it has been said, or could not be. */
-export function nativeSpeak(text: string): Promise<void> {
-  return call<{ ok: boolean }>((h, id) => h.speak(id, text), { timeoutMs: 20_000 }).then(() => undefined, () => undefined)
+export function nativeSpeak(text: string, rate = 1): Promise<void> {
+  return call<{ ok: boolean }>((h, id) => h.speak(id, text, rate), { timeoutMs: 20_000 }).then(() => undefined, () => undefined)
 }
 
 export function nativeStopSpeaking(): void {
@@ -151,8 +156,9 @@ export function nativeStatus(): Promise<NativeStatus> {
 }
 
 export function nativeDownload(onProgress: (fraction: number) => void): Promise<void> {
-  // A model download can take many minutes; it reports progress, and Kotlin always answers when it ends or fails.
-  return call<{ ok: boolean; error?: string }>((h, id) => h.download(id), { progress: onProgress }).then((r) => {
+  // A model download can take many minutes, so there is no overall limit. But if nothing at all is
+  // heard for five minutes, it is treated as stalled.
+  return call<{ ok: boolean; error?: string }>((h, id) => h.download(id), { progress: onProgress, idleMs: 5 * 60_000 }).then((r) => {
     if (!r.ok) throw new Error(r.error ?? 'download failed')
   })
 }

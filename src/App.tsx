@@ -80,7 +80,22 @@ export default function App() {
   const told = outcome.told
   const spoken = told ? [told.headline, told.detail, ...told.notes.map((n) => n.text)].join(' ') : ''
 
+  /** Which flagged fields the person has now changed by hand: those no longer need the "please check" mark. */
+  function touched(prev: Draft, next: Draft): string[] {
+    const keys: [string, (d: Draft) => unknown][] = [
+      ['discount.price', (d) => d.discount.price], ['discount.percentOff', (d) => d.discount.percentOff], ['discount.now', (d) => d.discount.now],
+      ['compare.a.quantity', (d) => d.compare.a.quantity], ['compare.a.unit', (d) => d.compare.a.unit],
+      ['compare.b.quantity', (d) => d.compare.b.quantity], ['compare.b.unit', (d) => d.compare.b.unit],
+      ['total.items', (d) => JSON.stringify(d.total.items.map((i) => [i.label, i.amount]))],
+      ['time.target', (d) => d.time.target], ['time.now', (d) => d.time.now],
+      ['bill.amount', (d) => d.bill.amount], ['bill.due', (d) => d.bill.due],
+    ]
+    return keys.filter(([, get]) => get(prev) !== get(next)).map(([k]) => k)
+  }
+
   function edit(next: Draft) {
+    const done = touched(draft, next)
+    if (done.some((k) => unsure.has(k))) setUnsure(new Set([...unsure].filter((k) => !done.includes(k))))
     // Yardsticks belong to a currency: 15 means something different in dollars and in yen.
     if (next.currency !== draft.currency) { setAnchors(loadAnchors(next.currency)); setAnchorText({}) }
     setDraft(next)
@@ -191,7 +206,7 @@ export default function App() {
 
   /** Say something aloud and wait until it has been said. Android's own voice inside the app, the browser's elsewhere. */
   function say(textToSay: string, rate = 1): Promise<void> {
-    if (isNative()) return nativeSpeak(textToSay)
+    if (isNative()) return nativeSpeak(textToSay, rate)
     if (!('speechSynthesis' in window)) return Promise.resolve()
     return new Promise<void>((done) => {
       const u = new SpeechSynthesisUtterance(textToSay)
@@ -224,7 +239,8 @@ export default function App() {
     stopCounting()
     clearPhoto()
     setUnsure(new Set())
-    edit(example.fill(draft))
+    // The examples are written in dollars, whatever currency was read last.
+    edit(example.fill({ ...draft, currency: 'USD' }))
     setBuildKey((k) => k + 1)
   }
 
@@ -248,8 +264,15 @@ export default function App() {
   async function countWithMe() {
     if (counting) { stopCounting(); return }
     const beats = [...(stageRef.current?.querySelectorAll<HTMLElement>('[data-say]') ?? [])].slice(0, 40)
-    // Some answers have nothing to count (a bill due today, a long wait). Say the answer instead of doing nothing.
-    if (beats.length === 0) { speak(); return }
+    // Some answers have nothing to count (a bill due today, a long wait). Say the answer instead, and show that it is being said.
+    if (beats.length === 0) {
+      const run = ++countRun.current
+      setCounting(true)
+      hush()
+      await say(spoken)
+      if (countRun.current === run) setCounting(false)
+      return
+    }
     const run = ++countRun.current
     setCounting(true)
     hush()
@@ -277,6 +300,8 @@ export default function App() {
   }
 
   function setAnchorAmount(i: number, textValue: string) {
+    // A yardstick cannot be negative: the minus sign is simply not accepted.
+    if (textValue.includes('-')) return
     const id = anchors[i].id
     setAnchorText((t) => ({ ...t, [id]: textValue }))
     const cents = textValue.trim() === '' ? 0 : parseMoney(textValue)
@@ -296,19 +321,25 @@ export default function App() {
   }), [statusKnown])
 
   // Android's Back button closes whatever is open here first. Kotlin leaves the app only when this returns false.
-  useEffect(() => onBackButton(() => {
-    if (dialog) { setDialog(null); return true }
-    if (read.s === 'consent') { setRead({ s: 'idle' }); return true }
-    if (counting) { stopCounting(); return true }
-    if (photoBig) { setPhotoBig(false); return true }
-    return false
-  }))
+  const backHandler = useRef<() => boolean>(() => false)
+  useEffect(() => {
+    backHandler.current = () => {
+      if (dialog) { setDialog(null); return true }
+      if (read.s === 'consent') { setRead({ s: 'idle' }); return true }
+      if (counting) { stopCounting(); return true }
+      if (photoBig) { setPhotoBig(false); return true }
+      return false
+    }
+  })
+  useEffect(() => onBackButton(() => backHandler.current()), [])
 
   const busy = read.s === 'reading'
   const canRead = firebaseConfigured && !busy
   const example = EXAMPLES.find((x) => x.kind === kind)!
   // On a narrow screen the boxes fold away, but never while there is nothing to show: then they are the next step.
-  const checkShown = checkOpen || !told || unsure.size > 0
+  // While there is no answer, or a number is flagged, the boxes are the next step and cannot be folded away.
+  const mustCheck = !told || unsure.size > 0
+  const checkShown = checkOpen || mustCheck
   const checkTitle = photoUrl ? 'Check the numbers against your photo' : 'Check or change the numbers'
 
   return (
@@ -418,10 +449,14 @@ export default function App() {
 
           <section className={`check${checkShown ? ' check-open' : ''}`} aria-labelledby="check-h">
             <h2 id="check-h">
-              <button type="button" className="check-toggle" aria-expanded={checkShown} aria-controls="check-body" onClick={() => setCheckOpen(!checkShown)}>
-                {checkTitle}
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-              </button>
+              {mustCheck ? (
+                <span className="check-toggle check-fixed">{told ? 'Please check the marked numbers' : checkTitle}</span>
+              ) : (
+                <button type="button" className="check-toggle" aria-expanded={checkShown} aria-controls="check-body" onClick={() => setCheckOpen(!checkShown)}>
+                  {checkTitle}
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+              )}
             </h2>
             <div id="check-body" className="check-body">
               {photoUrl && (

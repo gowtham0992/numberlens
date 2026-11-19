@@ -72,11 +72,11 @@ function Packs({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'compare
                 <div className="shelf-name">{s.label}{s.win && <span className="badge">cheaper</span>}</div>
                 <div className="packs">
                   {s.n > 6 ? (
-                    <><span className="pack">{s.size}</span><span className="pack-times">× {Math.round(s.n * 10) / 10}</span></>
+                    <><span className="pack" data-say={`${Math.round(s.n * 10) / 10} of the ${s.size} size`}>{s.size}</span><span className="pack-times">× {Math.round(s.n * 10) / 10}</span></>
                   ) : (
                     <>
                       {Array.from({ length: whole }, (_, k) => <span className="pack" key={k} data-say={s.size}>{s.size}</span>)}
-                      {part > 0.01 && <span className="pack pack-part" style={{ ['--part' as string]: `${part * 100}%` }}>part</span>}
+                      {part > 0.01 && <span className="pack pack-part" data-say="and part of another" style={{ ['--part' as string]: `${part * 100}%` }}>part</span>}
                     </>
                   )}
                 </div>
@@ -162,7 +162,7 @@ function Pieces({ pieces, m }: { pieces: Piece[]; m: Money }) {
   return (
     <div className="pieces">
       {shown.map((p, i) => <span key={i} className={p.note ? 'note' : 'coin'} data-say={m(p.value)}>{m(p.value)}</span>)}
-      {pieces.length > shown.length && <span className="pieces-more">and {pieces.length - shown.length} more</span>}
+      {pieces.length > shown.length && <span className="pieces-more" data-say={`and ${pieces.length - shown.length} more`}>and {pieces.length - shown.length} more</span>}
     </div>
   )
 }
@@ -278,7 +278,10 @@ function Calendar({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'bill
                 ].filter(Boolean).join(' ')
                 // Counted aloud: each day from today up to the day before it is due, then "due".
                 const nth = Math.round((t - first) / DAY) + 1
-                const say = isDue && !isToday ? 'due' : t >= first && t < last ? String(nth) : undefined
+                // Days left are counted 1, 2, 3 up to the due day. Days late are counted from the day after it was due.
+                const say = late
+                  ? (isDue ? 'due' : t > first && t <= last ? String(nth - 1) : undefined)
+                  : (isDue && !isToday ? 'due' : t >= first && t < last ? String(nth) : undefined)
                 return (
                   <span className={cls} key={i} data-say={say}>
                     <b>{new Date(t).getUTCDate()}</b>

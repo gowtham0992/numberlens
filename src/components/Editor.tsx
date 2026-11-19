@@ -1,6 +1,6 @@
 import { useId, type ReactElement, cloneElement } from 'react'
 import type { OfferFields } from '../engine/interpret'
-import type { Draft, Kind } from '../lib/draft'
+import { clockNow, type Draft, type Kind } from '../lib/draft'
 
 const CURRENCIES = ['USD', 'GBP', 'EUR', 'INR', 'CAD', 'AUD', 'JPY']
 const UNITS = ['g', 'kg', 'oz', 'lb', 'ml', 'cl', 'l', 'fl oz', 'item']
@@ -116,7 +116,7 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
             <input inputMode="decimal" value={t.have} onChange={(e) => setT({ have: e.target.value })} placeholder="10" />
           </Field>
           <Field label="Tax added at the till" hint="Percent. Leave empty if prices already include it." {...f('total.taxPercent')}>
-            <input inputMode="decimal" value={t.taxPercent} onChange={(e) => setT({ taxPercent: e.target.value, printedTotal: '' })} placeholder="0" />
+            <input inputMode="decimal" value={t.taxPercent} onChange={(e) => setT({ taxPercent: e.target.value })} placeholder="0" />
           </Field>
           {currency}
         </div>
@@ -138,6 +138,9 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
         <Field label="Time it happens" hint="Like 3:30 pm" {...f('time.target')}>
           <input value={t.target} onChange={(e) => set({ target: e.target.value })} placeholder="3:30 pm" />
         </Field>
+        {!t.now.trim() && (
+          <button type="button" className="link field-wide" onClick={() => set({ now: clockNow() })}>Use the time on this device now</button>
+        )}
       </div>
     )
   }

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -30,6 +31,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import com.google.firebase.Firebase
@@ -54,10 +56,13 @@ import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
 
@@ -90,6 +95,12 @@ class MainActivity : ComponentActivity() {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+
+    /** Completes when Remote Config's first fetch has finished or failed. */
+    private val configSettled = CompletableDeferred<Unit>()
+
+    /** Set in onDestroy: after this, nothing is posted to the WebView. */
+    private var destroyed = false
 
     /** Debug builds only: the test photo being read, so its raw model output can be logged for scoring. */
     private var debugPhotoName: String? = null
@@ -126,12 +137,25 @@ class MainActivity : ComponentActivity() {
         Firebase.remoteConfig.apply {
             setConfigSettingsAsync(remoteConfigSettings { minimumFetchIntervalInSeconds = if (BuildConfig.DEBUG) 60 else 3600 })
             setDefaultsAsync(mapOf(KEY_CLOUD_MODEL to DEFAULT_CLOUD_MODEL, KEY_CLOUD_PHOTO to "true"))
-            fetchAndActivate()
+            // Whatever happens (fetched, failed, offline), mark it settled so nothing waits on it for long.
+            fetchAndActivate().addOnCompleteListener { configSettled.complete(Unit) }
         }
 
         tts = TextToSpeech(this) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) tts?.language = Locale.getDefault()
+            val engine = tts
+            ttsReady = status == TextToSpeech.SUCCESS && engine != null
+            if (engine == null || !ttsReady) return@TextToSpeech
+            // Use the phone's language if it has a voice for it, otherwise English.
+            val result = engine.setLanguage(Locale.getDefault())
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) engine.setLanguage(Locale.US)
+            // One listener for every utterance. The utterance id is the bridge call's id.
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) { utteranceId?.let { settle(it, JSONObject().put("ok", true)) } }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) { utteranceId?.let { settle(it, JSONObject().put("ok", false)) } }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) { utteranceId?.let { settle(it, JSONObject().put("ok", false)) } }
+            })
         }
 
         // The interface is served from the app's own assets under an https origin,
@@ -148,10 +172,11 @@ class MainActivity : ComponentActivity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.safeBrowsingEnabled = true
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    assets.shouldInterceptRequest(request.url)
+                    if (request.url.scheme == "https" && request.url.host == APP_HOST) assets.shouldInterceptRequest(request.url) else null
 
                 // The bridge below is only ever exposed to our own pages: anything else opens in the browser instead.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -190,7 +215,13 @@ class MainActivity : ComponentActivity() {
                 override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                     fileChooser?.onReceiveValue(null)
                     fileChooser = callback
-                    pickPhoto.launch("image/*")
+                    try {
+                        pickPhoto.launch("image/*")
+                    } catch (e: ActivityNotFoundException) {
+                        // No photo picker on this device or profile.
+                        fileChooser = null
+                        callback.onReceiveValue(null)
+                    }
                     return true
                 }
             }
@@ -230,6 +261,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        destroyed = true
         tts?.shutdown()
         tts = null
         pendingCamera?.deny()
@@ -255,9 +287,10 @@ class MainActivity : ComponentActivity() {
             // Reading and shrinking a photo is slow work: keep it off the screen's thread.
             val jpeg = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = if (debugName != null) File(filesDir, File(debugName).name).readBytes()
-                    else contentResolver.openInputStream(shared!!)?.use { it.readBytes() }
-                    bytes?.let { shrinkToJpeg(it) }
+                    shrinkToJpeg {
+                        if (debugName != null) File(filesDir, File(debugName).name).inputStream()
+                        else contentResolver.openInputStream(shared!!)
+                    }
                 }.getOrNull()
             }
             if (jpeg == null) {
@@ -271,19 +304,26 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * A phone photo can be 50 megapixels. Decode it at a fraction of that size (never the whole
-     * thing in memory) and re-encode as JPEG, so what crosses into the interface is small.
+     * A phone photo can be 50 megapixels. It is never loaded whole: its size is read first, then it is
+     * decoded at a fraction of that size straight from the stream, turned the right way up (cameras
+     * store the rotation separately), and re-encoded as JPEG.
      */
-    private fun shrinkToJpeg(bytes: ByteArray, maxSide: Int = 2048): ByteArray? {
+    private fun shrinkToJpeg(maxSide: Int = 2048, open: () -> InputStream?): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val decoded = open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+        val degrees = open()?.use { ExifInterface(it).rotationDegrees } ?: 0
+        val upright = if (degrees == 0) decoded else {
+            val turned = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+            decoded.recycle()
+            turned
+        }
         return ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-            bitmap.recycle()
+            upright.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            upright.recycle()
             out.toByteArray()
         }
     }
@@ -362,6 +402,7 @@ class MainActivity : ComponentActivity() {
 
     /** Answer one call from the interface. Always called exactly once per id, so nothing waits forever. */
     private fun settle(id: String, value: JSONObject) {
+        if (destroyed) return
         web.post { web.evaluateJavascript("window.__numberlens.settle(${JSONObject.quote(id)}, $value)", null) }
     }
 
@@ -371,6 +412,7 @@ class MainActivity : ComponentActivity() {
         fun config(id: String) {
             lifecycleScope.launch {
                 // Give Remote Config a moment on a fresh install; the defaults are used if it is not back in time.
+                withTimeoutOrNull(2500) { configSettled.await() }
                 settle(id, JSONObject()
                     .put(KEY_CLOUD_MODEL, cloudModel())
                     .put(KEY_CLOUD_PHOTO, Firebase.remoteConfig.getString(KEY_CLOUD_PHOTO).ifBlank { "true" }))
@@ -475,8 +517,10 @@ class MainActivity : ComponentActivity() {
                     } catch (e: FirebaseAIOnDeviceNotAvailableException) {
                         throw e
                     } catch (e: Exception) {
-                        if (reason(e) == "not_foreground" || reason(e) == "busy") throw e
-                        Log.w(TAG, "structured output failed (${reason(e)}); retrying unstructured")
+                        // Only an on-device-only read may fall back to plain generation (an older on-device
+                        // model may not take a schema). Any read that can reach the cloud keeps its schema or fails.
+                        if (modeName != "only_on_device" || reason(e) == "not_foreground" || reason(e) == "busy") throw e
+                        Log.w(TAG, "structured output failed on-device (${reason(e)}); retrying unstructured")
                         val plain = generative.generateContent(request2)
                         plain.text.orEmpty() to plain.inferenceSource
                     }
@@ -498,17 +542,10 @@ class MainActivity : ComponentActivity() {
 
         /** Speak with Android's own voice. Settles when the words have been said (or could not be). */
         @JavascriptInterface
-        fun speak(id: String, text: String) {
+        fun speak(id: String, text: String, rate: Double) {
             val engine = tts
-            if (engine == null || !ttsReady) { settle(id, JSONObject().put("ok", false)); return }
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) { utteranceId?.let { settle(it, JSONObject().put("ok", true)) } }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { utteranceId?.let { settle(it, JSONObject().put("ok", false)) } }
-                override fun onStop(utteranceId: String?, interrupted: Boolean) { utteranceId?.let { settle(it, JSONObject().put("ok", false)) } }
-            })
-            engine.setSpeechRate(0.9f)
+            if (engine == null || !ttsReady) { settle(id, JSONObject().put("ok", false).put("error", "no_voice")); return }
+            engine.setSpeechRate(rate.toFloat().coerceIn(0.5f, 1.5f))
             if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) settle(id, JSONObject().put("ok", false))
         }
 

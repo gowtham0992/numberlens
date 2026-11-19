@@ -109,7 +109,16 @@ export function applyReading(d: Draft, r: Reading, addToBasket = false): Draft {
       }
     }
     case 'time':
-      return { ...d, time: { label: r.label, target: r.target, now: r.now ?? clockNow() } }
+      // A flagged time is left blank, so no wait is shown until the person has looked at it.
+      // (A departure photo with no clock on it must not quietly use this device's clock.)
+      return {
+        ...d,
+        time: {
+          label: r.label,
+          target: r.unsure.includes('time.target') ? '' : r.target,
+          now: r.unsure.includes('time.now') ? '' : r.now ?? clockNow(),
+        },
+      }
     case 'bill':
       return { ...d, currency, bill: { label: r.label, amount: r.amount, due: r.due, usual: '', minimum: r.minimum } }
   }
@@ -248,7 +257,18 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     const taxText = d.total.taxPercent.trim()
     const tax = Number(taxText.replace('%', ''))
     if (taxText && !(tax >= 0 && tax <= 50)) problems['total.taxPercent'] = 'Type a number from 0 to 50'
-    if (items.length === 0) return none(aside.length ? 'Everything is set aside. Tap an item to put it back.' : 'Add at least one price.')
+    if (items.length === 0 && aside.length === 0) return none('Add at least one price.')
+    if (items.length === 0) {
+      // Everything has been set aside. Keep the basket on screen so things can be tapped back in.
+      return {
+        problems,
+        told: {
+          answer: { kind, items, lines, r: total([], undefined), cash: null },
+          headline: 'Nothing left in the basket', detail: 'Everything is set aside. Tap an item to put it back.',
+          notes: [], tone: 'ok',
+        },
+      }
+    }
     if (items.reduce((x, i) => x + i.amount, 0) <= 0) return none('The discounts here are as big as the prices. Check the list for a wrong minus sign.')
     const taxRate = taxText && !problems['total.taxPercent'] ? tax : 0
     const summed = total(items, have, taxRate)
@@ -260,7 +280,11 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     const disagrees = printedTotal !== null && printedTotal > 0 && taxRate === 0 && Math.abs(printedTotal - allLines) > 1
     // Things set aside come off the printed total too, so tapping one out changes the answer by its own price and no more.
     const asideSum = aside.reduce((x, l) => x + l.amount, 0)
-    const trusted = disagrees ? Math.max(printedTotal - asideSum, 0) : 0
+    // If what is set aside is worth more than the whole printed total, the lines are too unreliable to subtract:
+    // scale the printed total by the share of the list that is still in.
+    const trusted = !disagrees ? 0
+      : asideSum < printedTotal ? printedTotal - asideSum
+        : Math.round(printedTotal * (allLines > 0 ? Math.max(allLines - asideSum, 0) / allLines : 0))
     const r = disagrees && trusted > 0 ? { ...total([{ label: 'Receipt total', amount: trusted }], have), subtotal: trusted } : summed
     const anchor = bestAnchor(r.total, anchors)
     const notes: Told['notes'] = []

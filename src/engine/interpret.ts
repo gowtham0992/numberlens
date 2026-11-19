@@ -57,11 +57,19 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
       const pct = percent(raw.percentOff)
       // "Was 16, now 11" prints no percent. Keep both prices; the saving is worked out from them in code.
       const sale = money(raw.salePrice)
-      const now = price !== null && sale !== null && parseMoney(sale)! < parseMoney(price)! ? sale : ''
+      let now = price !== null && sale !== null && parseMoney(sale)! < parseMoney(price)! ? sale : ''
+      // A label that gives both a percent and a new price must agree with itself.
+      // If it does, the percent is kept (one source of truth). If not, neither is trusted.
+      let pctOut = pct
+      if (pct !== null && now) {
+        const implied = Math.round(parseMoney(price!)! * (1 - Number(pct) / 100))
+        if (Math.abs(implied - parseMoney(now)!) <= Math.max(1, parseMoney(price!)! * 0.01)) now = ''
+        else { unsure.push('discount.percentOff', 'discount.now'); pctOut = null; now = '' }
+      }
       if (price === null && pct === null) return null
       if (price === null) unsure.push('discount.price')
-      if (pct === null && !now) unsure.push('discount.percentOff')
-      return { ...base, kind: 'discount', label, price: price ?? '', percentOff: pct ?? '', now }
+      if (pct === null && !now && !unsure.includes('discount.percentOff')) unsure.push('discount.percentOff')
+      return { ...base, kind: 'discount', label, price: price ?? '', percentOff: pctOut ?? '', now }
     }
 
     case 'compare': {
@@ -96,7 +104,7 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
       // On-device, the model sometimes copies a receipt's TOTAL into moneyInHand. Only typed text can state it.
       const have = from === 'text' ? money(raw.moneyInHand) : null
       // "1.393/l" or "2.50 per kg" is a price per unit printed on a shelf label, not a total to check against.
-      const perUnit = typeof raw.printedTotal === 'string' && /\/|\bper\b/i.test(raw.printedTotal)
+      const perUnit = typeof raw.printedTotal === 'string' && /\/|\b(per|pro|par|por|je)\b|à/i.test(raw.printedTotal)
       const printed = perUnit ? null : money(raw.printedTotal)
       // A card slip prints only a total. That total is the one thing bought.
       if (lines.length === 0 && printed !== null) lines = [{ label: label || 'Total', amount: printed }]
@@ -119,7 +127,9 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
           // the total restated. A single leftover line could be a real item, so it is never dropped this way.
           const leading = lines.map((_, i) => lines.slice(0, i + 1)).reverse().filter((ls) => {
             const rest = lines.slice(ls.length)
-            const restatesTotal = rest.length >= 2 && Math.abs(parseMoney(rest[0].amount)! - target) <= 1
+            // "Restates the total" is only believed with three or more leftover lines (total, then a tax
+            // breakdown). With two, the second could be a real item and the receipt simply inconsistent.
+            const restatesTotal = rest.length >= 3 && Math.abs(parseMoney(rest[0].amount)! - target) <= 1
             return (rest.length >= 2 && Math.abs(sum(rest) - target) <= 1) || restatesTotal
           })
           const fixed = [noTax, noWorking, noBoth, ...leading].find((ls) => ls.length > 0 && ls.length < lines.length && Math.abs(sum(ls) - target) <= 1)

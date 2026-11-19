@@ -223,7 +223,11 @@ export class DeviceModelMissing extends Error {
 }
 
 async function generate(mode: InferenceMode, image: boolean, parts: Array<string | Part>): Promise<ModelAnswer> {
-  if (isNative()) return generateNative(mode, parts)
+  if (isNative()) {
+    // A read that can reach the cloud waits (briefly) for Remote Config, the same as on the web.
+    if (mode !== InferenceMode.ONLY_ON_DEVICE) await whenRemoteReady()
+    return generateNative(mode, parts)
+  }
   // Guard for firebase-js-sdk#10635: ONLY_ON_DEVICE can silently go to the
   // cloud when the browser has no LanguageModel. For a privacy route that
   // would be a broken promise, so we refuse before the SDK is even called.

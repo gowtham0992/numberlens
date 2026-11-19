@@ -6,19 +6,19 @@ Live demo: https://numberlens-aid.web.app
 
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with the Firebase AI Logic hybrid inference SDK.
 
-## Who it is for, and where it fits
+## Who it is for
 
 Dyscalculia is a specific difficulty with numbers: sizes, sums, percentages and time do not "land" the way they do for most people. It is not about intelligence, and a calculator or a search engine does not fix it, because they answer a number with another number.
 
-NumberLens is built first for **paperwork at a computer**: the bill on the doormat, the rent notice, the card statement, the price on a shopping site. That is deliberate. A photo of a private paper can be read without leaving the machine in desktop Chrome, and without leaving the phone in the Android app on a recent phone. In a phone's browser, or on an older phone, the same interface works through the cloud, asking before each photo is sent.
-
-The questions it answers:
+NumberLens answers the questions numbers raise in a day:
 
 - A bill: how much, by when, and is it more than usual?
 - A basket or a receipt: do I have enough, what do I hand over, and what if I put something back?
 - "30% off", or "was $16, now $11": what do I pay?
 - "3 for $5" or "$1.89 each": which is cheaper?
 - "Departs 3:30 pm": how long is that from now, or did I just miss it?
+
+On an Android phone with Gemini Nano, and in desktop Chrome, the photo or text is read on the device and never uploaded. Elsewhere it is read in the cloud, and the app asks before any photo is sent.
 
 ## Two platforms, one set of sums
 
@@ -31,26 +31,15 @@ The questions it answers:
 
 The Android app ([`android/`](android/)) shows the same interface as the web app, loaded from the app's own files, and runs every read in Kotlin through the Firebase AI Logic Android SDK ([`MainActivity.kt`](android/app/src/main/java/com/numberlens/app/MainActivity.kt)). The routing table, the prompt, the checks on what the model returns and all the arithmetic are the one shared TypeScript codebase, so the phone and the browser cannot give different answers to the same numbers. Kotlin is told which inference mode to use for each read and reports back which path served it.
 
-That is a deliberate trade: the pictures and the tested arithmetic are shared rather than rewritten, and the parts that are native are the ones that have to be: inference with schema-constrained output, App Check, Remote Config, the on-device model's download and status, speech through Android's own text-to-speech, the camera permission, the Back button, and "share a photo to NumberLens" from other apps. It is honest to call the Android app a native shell around a shared interface, not a hand-built Android interface.
+That is a deliberate trade: the pictures and the tested arithmetic are shared rather than rewritten, and the parts that are native are the ones that have to be: inference with schema-constrained output, App Check, Remote Config, the on-device model's download and status, speech through Android's own text-to-speech, the camera permission, the Back button, and "share a photo to NumberLens" from other apps. Output on Android is constrained by a schema generated from [`Reading.kt`](android/app/src/main/java/com/numberlens/app/Reading.kt) (`generateObject`). The Android app is a native shell around a shared interface, not a hand-built Android interface.
 
 Android matters for more than the platform count. A phone is where receipts and price tags are, and on Android the on-device model can read a photo there. On the web, on-device reading is limited to a desktop.
 
-**Tested so far on Android:**
+**Tested on a real Pixel 11 Pro (Android 17):** the phone offered Gemini Nano 4 (`nano-v4-full`) and the app started in private mode by itself. Typed text, a photo from the in-app camera, a photo picked from the gallery and a photo shared in from Google Photos were each read with `ONLY_ON_DEVICE` and reported by the SDK as served on-device, in about 6 seconds. "Hear it" (Android text-to-speech) and the Back button were tried by hand. Measured results are below.
 
-- On a Pixel 10 Pro emulator, which has no on-device model: a typed sentence was read end to end. The SDK logged "on-device model is not available" and fell back to the cloud, as `PREFER_ON_DEVICE` should.
-- On a real Pixel 11 Pro (Android 17): the phone reported its on-device model as available, `nano-v4-full` (Gemini Nano 4), and the app started in private mode by itself.
-  - A typed sentence was read with `ONLY_ON_DEVICE`, and the SDK reported the answer as served on-device.
-  - Three real photographs were read on the phone with `ONLY_ON_DEVICE`, each in about 6 seconds and each served on-device: a Swiss restaurant receipt (CHF 54.50, matching its printed total), an Italian supermarket receipt (€11.85, matching), and a station sign at night (35 minutes from 11:10 pm to 11:45 pm).
-  - Output is constrained on Android by a schema generated from [`Reading.kt`](android/app/src/main/java/com/numberlens/app/Reading.kt) (`generateObject`), on-device and in the cloud, mirroring the web schema.
-  - The first attempt at the Swiss receipt took the price of one coffee instead of the line's total. The lines then disagreed with the printed total, and the app said so. Two changes followed: the prompt now asks for each line's own total, and when lines disagree with a receipt's printed total the answer is the printed total, with a note to check the list. So that receipt is not a blind result.
+**Tested on a Pixel 10 Pro emulator**, which has no on-device model: `PREFER_ON_DEVICE` logged that the model was not available and fell back to the cloud.
 
-  - A photo taken with the in-app camera viewfinder (an order receipt for a pair of headphones) was read on-device in about 6 seconds: one item and a tax line, adding up to the receipt's printed total of $45.65.
-
-  - A photo picked from the phone's gallery (the Swiss receipt again) was read on-device and gave the same correct CHF 54.50.
-
-  - Tried by hand on the phone and working: "Hear it" through Android's text-to-speech, the Back button closing an open dialog, and sharing a photo in from Google Photos.
-
-**Not yet tested on Android:** the model download on a phone that does not have it yet, and a release build with Play Integrity.
+**Not yet tested on Android:** the model download on a phone that does not already have it, and a release build with Play Integrity.
 
 ## How it differs from asking a chatbot or a search engine
 
@@ -111,71 +100,23 @@ Every photo is shrunk to 1600 px and re-encoded as JPEG in the browser before an
 
 ## Measured, not assumed
 
-Open the app with `?eval` to run the evaluation page ([`src/eval/`](src/eval/)). It sends each case down the cloud path and the on-device path separately. A case passes only when every checked figure is exactly right.
+All 26 test photographs were run through the Android app on a real Pixel 11 Pro, in `ONLY_ON_DEVICE` mode with schema-constrained output, three times each. The raw model outputs are in [`eval-results/pixel-11-pro-on-device.json`](eval-results/pixel-11-pro-on-device.json); [`eval-results/phone.test.ts`](eval-results/phone.test.ts) scores them with the app's own checks, and `npm test` prints the table.
 
-**The number that matters is the blind test.** Ten new photographs were chosen and labelled after the reading code and prompt were frozen, and scored without changing anything:
+A read is **right** when every checked figure is exact, **declined** when the app shows no answer or flags a number for checking, and **wrong** when it would show an answer that is not right.
 
-| Blind test: 10 unseen real photos | Right | Notes |
-|---|---|---|
-| Cloud (`gemini-3.5-flash-lite`) | 5 / 10 | one run |
-| On-device (Gemini Nano in Chrome, MacBook) | 4, 4 and 2 / 10 | three runs; it varies |
-
-What happened on the ones it got wrong:
-
-- **Two card slips that print only a total.** The model read the total correctly, but the app had no line items and showed nothing.
-- **A receipt in Korean** with tax lines the app did not recognise. The lines disagreed with the printed total, so the list was flagged rather than shown as an answer.
-- **A station clock read as "6 51"**, which the app could not parse.
-- **A wall of departure screens**: nothing was read in the cloud. On one on-device run it was misread as a time of 0:02, which the app would have shown. That is the one case of a wrong answer being displayed.
-- **On-device only:** two single-price signs were taken for discounts (the percent box was flagged and no answer shown), and one run mislabelled a receipt as a bill.
-
-For an aid like this, the result that matters most is not "right" against "not right" but whether a miss is **declined** or **shown as a wrong answer**:
-
-| Blind test | Right | Declined or flagged | Wrong answer shown |
+| 78 on-device reads on a Pixel 11 Pro | Right | Declined or flagged | Wrong answer shown |
 |---|---|---|---|
-| Cloud, 10 results | 5 | 5 | 0 |
-| On-device, 30 results | 10 | 17 to 19 | 1 to 3 |
+| Receipts, price labels, bills and single signs (20 photos, 60 reads) | 56 | 1 | 3 |
+| Station departure boards (6 photos, 18 reads) | 12 | 6 | 0 |
+| **All** | **68** | **7** | **3** |
 
-The on-device range is honest uncertainty: one result (a time of 0:02) would certainly have been shown, and two more (a discount with the wrong starting price, a receipt taken for a bill) were not recorded in enough detail to say. In the cloud, one "declined" case read a departure time correctly but missed the station clock.
+- **The three wrong answers are one photo:** a shelf label showing 419 with the pence as a tiny raised "99". The model read 419 each time.
+- **Departure boards** are the hard case. Two busy boards are flagged on every run rather than answered: the app marks a departure photo when the clock and the departure come out the same, or when no clock was read, and shows no wait until the person has checked.
+- **Each photo gave the same result on every run.** One read timed out and is counted as declined.
 
-So on unseen photos the app is right about half the time in the cloud and about a third of the time on-device. Most misses end in "I could not read this" or a flagged list, but not all.
+**This is not a blind test.** These photographs were also used to improve the app, and several rules in the code exist because of them. The same photographs first scored far lower: ten of them, unseen at the time, were read correctly 5 times out of 10 in the cloud and 2 to 4 out of 10 in desktop Chrome's on-device model. That earlier run, and the fixes that followed, are in the git history. A fair score needs photographs the app has never seen, including real bills, which have not been tested at all.
 
-Three of those failures have since been fixed in code (total-only slips, the "6 51" clock, and tax lines in any language, by keeping the leading lines when what follows them is itself a breakdown of the printed total). **Those fixes have not been re-scored as a blind test, because the test is no longer blind.** A fair new score needs new photos.
-
-### On a phone: Gemini Nano 4 on a Pixel 11 Pro
-
-All 26 test photographs were run through the Android app on a real Pixel 11 Pro, in `ONLY_ON_DEVICE` mode with the output constrained to the generated schema, three times each (78 reads). The raw model outputs are saved in [`eval-results/pixel-11-pro-on-device.json`](eval-results/pixel-11-pro-on-device.json) and scored by [`eval-results/phone.test.ts`](eval-results/phone.test.ts) with the same checks as everything else (`npm test` prints the table).
-
-| Photos, 3 runs each | Right | Declined or flagged | Wrong answer shown |
-|---|---|---|---|
-| Synthetic (6 photos, 18 reads) | 18 | 0 | 0 |
-| Development photos (10 photos, 30 reads) | 24 | 3 | 3 |
-| Former blind photos (10 photos, 30 reads) | 26 | 4 | 0 |
-| **All (78 reads)** | **68** | **7** | **3** |
-
-77 of the 78 reads were served on the phone; one timed out. A read took about 6 seconds, and each photo gave the same result on every run that completed.
-
-What this does and does not show:
-
-- **The phone's model is clearly stronger than the one in desktop Chrome** on these photos.
-- **This is not a blind score.** Every one of these photos had been seen before this run, and several rules in the code were written because of them: card slips with only a total, the "6 51" clock, tax lines in any language, line totals instead of unit prices, clock seconds written with a dot, and a per-litre price mistaken for a receipt total. It measures the phone on photos the app has been improved against.
-- **The cloud and desktop-Chrome paths have not been re-run on this version of the code**, so the earlier 5 / 10 and 2 to 4 / 10 are not a like-for-like comparison with this table.
-- **The three wrong answers are one photo**: a small shelf label showing 419 with the pence as a tiny raised "99". The model read 419 on all three runs, and nothing in the photo let the code catch it.
-- **Busy departure screens are now declined, not answered.** An earlier version of this run gave nine wrong answers on three station photos. The app now flags a departure photo when the clock and the departure came out the same, or when no clock was read (the wait would then depend on this device's clock, which is only right for a photo taken just now). The camera screen asks for one line of a board at a time.
-
-The earlier, easier sets, for comparison:
-
-| Path | Typed text (16) | Synthetic images (6) | Development photos (10) | Median time |
-|---|---|---|---|---|
-| Cloud | 16 / 16 | 6 / 6 | 7 / 10 | 2.4 s |
-| On-device | 15 / 16 | 5 / 6 | 8 / 10 | 7.1 s |
-
-These flatter the app and should be read that way:
-
-- **The development photos were used to improve the app**, so scores on them are not a test. The first run on them was 6 / 10 in the cloud and 4 / 10 on-device, which is about what the blind test later showed.
-- **The typed sentences are clean and resemble the prompt's examples.** One is an example in the prompt.
-- **No real bill or payslip has been tested.** People do not publish those. The bill mode has only been tried on a synthetic letter and typed sentences.
-
-All photographs are freely licensed, from Wikimedia Commons: [development set](test-images/real/SOURCES.md), [blind set](test-images/blind/SOURCES.md).
+The evaluation page (`?eval` on the web app) runs the same cases, plus 16 typed sentences, down the cloud and the Chrome on-device paths. All photographs are freely licensed, from Wikimedia Commons: [development set](test-images/real/SOURCES.md), [later set](test-images/blind/SOURCES.md).
 
 ## What we tried and removed
 
@@ -193,7 +134,7 @@ The limit of that test: the computer itself was still online, so it shows the ap
 
 ## Firebase products used
 
-- **Firebase AI Logic** (`firebase/ai`): hybrid inference with Gemini Nano in Chrome and a Gemini cloud model, four inference modes each chosen for a stated reason, structured output with the same schema on both paths.
+- **Firebase AI Logic** (`firebase/ai`): hybrid inference with Gemini Nano in Chrome and a Gemini cloud model, four inference modes each chosen for a stated reason, and schema-constrained output on the web and Android paths (the same fields; on Android the schema is generated from `Reading.kt`).
 - **App Check**: reCAPTCHA Enterprise in production, debug token in development. Started at page load so the token is ready before the first read.
 - **Remote Config**: `cloud_model` changes the cloud model without a release, and `cloud_photo_enabled` is a kill switch for the consented cloud photo route. Both keys are read on the web and, through the Android SDK, in the Android app.
 - **Hosting**: the live demo.
@@ -235,17 +176,13 @@ npm test         # tests for the arithmetic and the reading checks
 npm run build    # production build
 ```
 
-## Status and honest limits
+## Limits
 
-- It has not yet been tried by people with dyscalculia. The design choices (pictures before digits, a typeface with distinct numerals, no model-written numbers) are informed guesses until it has.
-- On unseen real photos the web app was right about half the time in the cloud and a third of the time on-device in desktop Chrome. On a Pixel 11 Pro the on-device model did much better on the same photos (see above), but that run was not blind. Busy departure screens are still read wrongly.
-- On-device reading needs desktop Chrome, or the Android app on a phone with Gemini Nano. In a phone's browser the same code uses the cloud, with consent for each photo.
-- An on-device read takes about 7 seconds on a recent laptop, and the first one in a session is slower while the model loads.
-- The cloud model's free tier allows 15 reads a minute. When that is used up the app says the cloud reader is busy.
-- Numbers are not marked on the photo itself; the photo is shown beside the fields instead.
-- The live camera viewfinder has only been tried where no camera was available (it falls back to choosing a photo). It has not been tried with a real camera yet.
-- No real bill or payslip has been tested, although bills are the main use case. That needs photos nobody publishes.
-- Cash suggestions cover USD, CAD, AUD, GBP, EUR, INR and JPY. Tax is a single percentage the person types in.
+- **Not yet tried by people with dyscalculia.** The design choices are informed guesses until it has been.
+- **No real bill or payslip has been tested**, only a synthetic letter and typed sentences.
+- **Busy departure boards** are flagged for checking more often than they are answered. Frame one line of the board.
+- **On-device reading** needs the Android app on a phone with Gemini Nano, or desktop Chrome. In a phone's browser the same interface uses the cloud, with consent for each photo.
+- **Cash suggestions** cover USD, CAD, AUD, GBP, EUR, INR and JPY. Tax is one percentage the person types in.
 - NumberLens is an aid, not advice. Important amounts should be checked with someone you trust.
 
 ## What was built during the submission period
