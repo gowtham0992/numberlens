@@ -138,7 +138,14 @@ export function toReading(rawJson: string, today: Ymd, from: 'photo' | 'text' = 
           else unsure.push('total.items')
         }
       }
-      if (sum(lines) <= 0) return null
+      if (sum(lines) <= 0) {
+        // The lines read are unusable (an online order page, say, where the item's own price was missed
+        // and only the discount and fees were read). If the page's own total was read, that is what was
+        // charged: answer with it, and flag the list so the person checks it.
+        if (printed === null) return null
+        lines = [{ label: label || 'Total', amount: printed }]
+        if (!unsure.includes('total.items')) unsure.push('total.items')
+      }
       return { ...base, kind: 'total', items: lines, ...(have !== null ? { have } : {}), ...(printed !== null ? { printedTotal: printed } : {}) }
     }
 

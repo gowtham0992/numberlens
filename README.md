@@ -39,9 +39,9 @@ Android matters for more than the platform count. A phone is where receipts and 
 
 **Tested on a Pixel 10 Pro emulator**, which has no on-device model: `PREFER_ON_DEVICE` logged that the model was not available and fell back to the cloud.
 
-The native camera screen was tried on the Pixel: a photo of an online order on a laptop screen was taken through it and read on-device. One more pass of all 26 test photos through the current photo code gave the same per-photo results as the table below.
+The native camera screen was tried on the Pixel with two online order pages on a laptop screen, read on-device. The first answer was wrong (the model took an offered add-on for something bought). The second order was first declined: the model missed the product price and read only the discount and fees. The app now falls back to the order's own printed total in that case and flags the list; on a re-read of the same photo it answered $16.39, which is right, with the list flagged for checking. Online order pages, with offers and discounts mixed in, are clearly harder than paper receipts. One more pass of all 26 test photos through the current photo code gave the same per-photo results as the table below.
 
-**Not yet tested on Android:** whether that camera read was correct (it has not been checked against the screen), the model download on a phone that does not already have it, and a release build with Play Integrity.
+**Not yet tested on Android:** the model download on a phone that does not already have it, and a release build with Play Integrity.
 
 ## How it differs from asking a chatbot or a search engine
 

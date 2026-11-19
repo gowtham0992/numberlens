@@ -326,6 +326,8 @@ class MainActivity : ComponentActivity() {
                 Log.w(TAG, "the photo could not be opened")
                 web.evaluateJavascript("window.__numberlens && window.__numberlens.photoFailed && window.__numberlens.photoFailed()", null)
             } else {
+                // Debug builds only: keep the last photo so a read can be replayed and examined from a computer.
+                if (BuildConfig.DEBUG) withContext(Dispatchers.IO) { runCatching { File(filesDir, "last-photo.jpg").writeBytes(jpeg) } }
                 val data = withContext(Dispatchers.Default) { Base64.encodeToString(jpeg, Base64.NO_WRAP) }
                 web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, \"image/jpeg\")", null)
             }
@@ -564,8 +566,8 @@ class MainActivity : ComponentActivity() {
                     }
                     val onDevice = source == InferenceSource.ON_DEVICE
                     Log.i(TAG, "read mode=$modeName image=${bitmap != null} served=${if (onDevice) "device" else "cloud"} chars=${text.length}")
-                    if (BuildConfig.DEBUG && bitmap != null) debugPhotoName?.let {
-                        Log.i(TAG, "RAW|$it|${if (onDevice) "device" else "cloud"}|${text.replace('\n', ' ')}")
+                    if (BuildConfig.DEBUG && bitmap != null) {
+                        Log.i(TAG, "RAW|${debugPhotoName ?: "live"}|${if (onDevice) "device" else "cloud"}|${text.replace('\n', ' ')}")
                         debugPhotoName = null
                     }
                     reply.put("ok", true).put("text", text).put("source", if (onDevice) "device" else "cloud")

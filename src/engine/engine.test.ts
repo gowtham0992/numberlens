@@ -300,6 +300,13 @@ describe('toReading: the model is an unreliable reader', () => {
     const r = read({ kind: 'total', printedTotal: '10.00', items: [{ label: 'A', amount: '10.00' }, { label: 'B', amount: '10.00' }, { label: 'Tax', amount: '1.00' }] })
     expect(r?.unsure).toEqual(['total.items'])
   })
+  it('falls back to the printed total, flagged, when the lines read add up to nothing usable', () => {
+    // An online order page, read on a Pixel: the product price was missed, only discount and fees read.
+    const r = read({ kind: 'total', currency: 'USD', label: 'Air fryer', printedTotal: '16.39', items: [
+      { label: 'Item Total', amount: '16.39' }, { label: 'Discounts', amount: '-75.00' }, { label: 'Shipping', amount: 'FREE' },
+      { label: 'Sales Tax, Fees & Surcharges', amount: '1.16' }, { label: 'Retail Delivery Fee', amount: '0.28' }] })
+    expect(r).toMatchObject({ kind: 'total', items: [{ label: 'Air fryer', amount: '16.39' }], unsure: ['total.items'] })
+  })
   it('keeps a stated current time', () => {
     expect(read({ kind: 'time', label: 'Train', targetTime: '5:45 pm', nowTime: '4:10 pm' }))
       .toMatchObject({ kind: 'time', target: '5:45 pm', now: '4:10 pm' })
