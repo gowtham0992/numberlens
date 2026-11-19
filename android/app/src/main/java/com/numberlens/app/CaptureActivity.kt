@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.OrientationEventListener
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -48,6 +50,34 @@ class CaptureActivity : ComponentActivity() {
     private lateinit var message: TextView
     private var capture: ImageCapture? = null
     private var taking = false
+
+    /**
+     * The screen stays upright, but people turn the phone sideways to photograph a wide receipt or a
+     * screen. Follow how the phone is actually held, so the photo is saved the right way up.
+     */
+    private val tilt by lazy {
+        object : OrientationEventListener(this) {
+            override fun onOrientationChanged(degrees: Int) {
+                if (degrees == ORIENTATION_UNKNOWN) return
+                capture?.targetRotation = when (degrees) {
+                    in 45 until 135 -> Surface.ROTATION_270
+                    in 135 until 225 -> Surface.ROTATION_180
+                    in 225 until 315 -> Surface.ROTATION_90
+                    else -> Surface.ROTATION_0
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (tilt.canDetectOrientation()) tilt.enable()
+    }
+
+    override fun onPause() {
+        tilt.disable()
+        super.onPause()
+    }
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else showBlocked()

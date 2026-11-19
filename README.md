@@ -39,7 +39,9 @@ Android matters for more than the platform count. A phone is where receipts and 
 
 **Tested on a Pixel 10 Pro emulator**, which has no on-device model: `PREFER_ON_DEVICE` logged that the model was not available and fell back to the cloud.
 
-**Not yet tested on Android:** the native camera screen on a real phone (it was tried on the emulator, where the photo came back and, with no on-device model there, the app asked before sending it to the cloud), the model download on a phone that does not already have it, and a release build with Play Integrity.
+The native camera screen was tried on the Pixel: a photo of an online order on a laptop screen was taken through it and read on-device. One more pass of all 26 test photos through the current photo code gave the same per-photo results as the table below.
+
+**Not yet tested on Android:** whether that camera read was correct (it has not been checked against the screen), the model download on a phone that does not already have it, and a release build with Play Integrity.
 
 ## How it differs from asking a chatbot or a search engine
 
