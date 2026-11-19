@@ -116,6 +116,31 @@ class MainActivity : ComponentActivity() {
         fileChooser = null
     }
 
+    /** The native camera screen. */
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        when (result.resultCode) {
+            RESULT_OK -> result.data?.getStringExtra(CaptureActivity.EXTRA_PHOTO_PATH)?.let { path ->
+                val file = File(path)
+                // The full-size photo is only needed until it has been shrunk.
+                deliverPhoto(afterwards = { file.delete() }) { file.inputStream() }
+            }
+            CaptureActivity.RESULT_CHOOSE -> choosePhoto()
+        }
+    }
+
+    /** The system photo picker, for "Choose a photo" on the camera screen. */
+    private val pickNative = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) deliverPhoto { contentResolver.openInputStream(uri) }
+    }
+
+    private fun choosePhoto() {
+        try {
+            pickNative.launch("image/*")
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "no photo picker on this device")
+        }
+    }
+
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         pendingCamera?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
         pendingCamera = null
@@ -283,23 +308,28 @@ class MainActivity : ComponentActivity() {
         intent?.removeExtra("debugPhoto")
         intent?.action = null // deliver once
 
+        if (debugName != null) debugPhotoName = File(debugName).name
+        deliverPhoto {
+            if (debugName != null) File(filesDir, File(debugName).name).inputStream()
+            else contentResolver.openInputStream(shared!!)
+        }
+    }
+
+    /**
+     * Hand a photo to the interface to be read, exactly as if it had been taken there.
+     * Turning it upright and shrinking it happen here, off the screen's thread.
+     */
+    private fun deliverPhoto(afterwards: () -> Unit = {}, open: () -> InputStream?) {
         lifecycleScope.launch {
-            // Reading and shrinking a photo is slow work: keep it off the screen's thread.
-            val jpeg = withContext(Dispatchers.IO) {
-                runCatching {
-                    shrinkToJpeg {
-                        if (debugName != null) File(filesDir, File(debugName).name).inputStream()
-                        else contentResolver.openInputStream(shared!!)
-                    }
-                }.getOrNull()
-            }
+            val jpeg = withContext(Dispatchers.IO) { runCatching { shrinkToJpeg(open = open) }.getOrNull() }
             if (jpeg == null) {
-                Log.w(TAG, "the shared photo could not be opened")
-                return@launch
+                Log.w(TAG, "the photo could not be opened")
+                web.evaluateJavascript("window.__numberlens && window.__numberlens.photoFailed && window.__numberlens.photoFailed()", null)
+            } else {
+                val data = withContext(Dispatchers.Default) { Base64.encodeToString(jpeg, Base64.NO_WRAP) }
+                web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, \"image/jpeg\")", null)
             }
-            if (debugName != null) debugPhotoName = File(debugName).name
-            val data = withContext(Dispatchers.Default) { Base64.encodeToString(jpeg, Base64.NO_WRAP) }
-            web.evaluateJavascript("window.__numberlens && window.__numberlens.sharedPhoto(${JSONObject.quote(data)}, \"image/jpeg\")", null)
+            afterwards()
         }
     }
 
@@ -310,7 +340,9 @@ class MainActivity : ComponentActivity() {
      */
     private fun shrinkToJpeg(maxSide: Int = 2048, open: () -> InputStream?): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        // With inJustDecodeBounds the decode returns null by design and only fills in the size.
+        val stream = open() ?: return null
+        stream.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
@@ -407,6 +439,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private inner class Bridge {
+
+        /** Open the native camera screen. The photo, if one is taken or chosen, arrives through sharedPhoto. */
+        @JavascriptInterface
+        fun openCamera() {
+            runOnUiThread { takePhoto.launch(Intent(this@MainActivity, CaptureActivity::class.java)) }
+        }
 
         @JavascriptInterface
         fun config(id: String) {

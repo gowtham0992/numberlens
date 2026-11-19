@@ -380,6 +380,45 @@ button.item:hover { background: var(--go-soft); }
 .lock-short { display: none; }
 .modal h2:focus { outline: none; }
 
+/* ---------- the opening screen ---------- */
+.start { display: grid; gap: var(--s4); justify-items: start; padding: var(--s3) 0; }
+.start-title { font-size: clamp(36px, 5vw, 64px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 750; max-width: 16ch; text-wrap: balance; }
+.start-text { font-size: 20px; color: var(--ink-2); max-width: 44ch; }
+.btn-big { min-height: 64px; font-size: 20px; padding: 0 var(--s6); }
+.btn-big svg { width: 24px; height: 24px; }
+.start-or { margin-top: var(--s4); font-size: 16px; color: var(--ink-3); }
+.start-examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s2); width: 100%; }
+.start-example { display: grid; text-align: left; gap: 2px; padding: var(--s3); min-height: 64px; border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: #fff; }
+.start-example strong { font-weight: 700; }
+.start-example span { font-size: 14px; color: var(--ink-3); }
+.start-example:hover { border-color: var(--ink); }
+.start .bills { width: 100%; }
+
+/* ---------- the photo, kept beside its answer ---------- */
+.from-photo { display: flex; align-items: center; gap: var(--s4); margin-bottom: var(--s5); padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: #fff; width: fit-content; max-width: 100%; }
+.from-photo img { display: block; width: 96px; height: 96px; object-fit: cover; border-radius: var(--r-sm); background: #ece7da; flex: none; }
+.from-photo-title { font-weight: 700; }
+.from-photo .text-btn { min-height: 36px; }
+
+/* ---------- saved bills ---------- */
+.bills { margin-top: var(--s6); padding-top: var(--s5); border-top: 1px solid var(--line); }
+.bills h2 { font-size: 20px; letter-spacing: -0.01em; margin-bottom: var(--s3); }
+.bills h2 span { font-size: 14px; font-weight: 500; color: var(--ink-3); margin-left: var(--s2); }
+.bills ul { display: grid; gap: var(--s2); }
+.bills li { display: flex; gap: var(--s2); align-items: stretch; }
+.bill-open { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s3); align-items: center; text-align: left; padding: var(--s3); border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: #fff; }
+.bill-open:hover { border-color: var(--ink); }
+.bill-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bill-amount { font-weight: 750; font-size: 19px; text-align: right; }
+.bill-when { font-size: 15px; color: var(--ink-2); }
+.bill-track { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: var(--s1); }
+.bill-track span { display: block; height: 100%; background: var(--go); }
+.bill-soon .bill-when { color: var(--ink); font-weight: 700; }
+.bill-late .bill-open { border-color: var(--warn); }
+.bill-late .bill-when { color: var(--warn); font-weight: 700; }
+.bill-late .bill-track span { background: var(--warn); }
+.bill-paid { flex: none; }
+
 /* ---------- narrower screens: the answer stays on top, the check panel folds away ---------- */
 @media (max-width: 900px) {
   .work { grid-template-columns: 1fr; gap: var(--s3); }
@@ -398,6 +437,8 @@ button.item:hover { background: var(--go-soft); }
   .capture { grid-template-columns: 1fr; }
   .stage { padding: var(--s4); }
   .detail { font-size: 19px; }
+  .btn-big { width: 100%; }
+  .start-examples { grid-template-columns: 1fr 1fr; }
   .pic { margin-top: var(--s5); }
   .tiles { gap: 4px; }
   .split strong { font-size: 28px; }

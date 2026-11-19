@@ -4,11 +4,12 @@ import {
   DeviceModelMissing, deviceModelStatus, downloadDeviceModel, preparePhoto, ReadProblem, type DeviceStatus, type Source,
 } from './ai/models'
 import { NeedsConsent, readPhoto, readPhotoInCloud, readText, today, type ReadResult } from './ai/read'
-import { isNative, nativeSpeak, nativeStopSpeaking, onBackButton, onSharedPhoto } from './ai/native'
+import { isNative, nativeOpenCamera, nativeSpeak, nativeStopSpeaking, onBackButton, onNativePhotoFailed, onSharedPhoto } from './ai/native'
 import { NO_MODEL_JOBS, ROUTES } from './ai/routes'
 import { Editor } from './components/Editor'
 import { Picture, Yardstick } from './components/Pictures'
-import { formatMoney, parseMoney, type Anchor } from './engine/engine'
+import { formatMoney, parseMoney, type Anchor, type Ymd } from './engine/engine'
+import { addBill, daysLeft, loadBills, removeBill, sameBill, sortBills, whenWords, type SavedBill } from './lib/bills'
 import {
   applyReading, emptyDraft, EXAMPLES, loadAnchors, saveAnchors, tell, type Draft, type Kind,
 } from './lib/draft'
@@ -36,7 +37,10 @@ const BUSY = 'The cloud reader is busy right now. Wait a minute and try again, o
 
 export default function App() {
   const [kind, setKind] = useState<Kind>('bill')
-  const [draft, setDraft] = useState<Draft>(() => EXAMPLES.find((x) => x.kind === 'bill')!.fill(emptyDraft()))
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft())
+  /** false until the person has shown, typed or chosen anything: until then the screen asks to be shown something */
+  const [started, setStarted] = useState(false)
+  const [bills, setBills] = useState<SavedBill[]>(loadBills)
   const [anchors, setAnchors] = useState<Anchor[]>(() => loadAnchors('USD'))
   const [anchorText, setAnchorText] = useState<Record<string, string>>({})
   const [read, setRead] = useState<ReadState>({ s: 'idle' })
@@ -94,6 +98,7 @@ export default function App() {
   }
 
   function edit(next: Draft) {
+    setStarted(true)
     const done = touched(draft, next)
     if (done.some((k) => unsure.has(k))) setUnsure(new Set([...unsure].filter((k) => !done.includes(k))))
     // Yardsticks belong to a currency: 15 means something different in dollars and in yen.
@@ -109,6 +114,7 @@ export default function App() {
   }
 
   function finishRead(result: ReadResult, from: 'photo' | 'text') {
+    setStarted(true)
     if (!result.reading) {
       setRead({
         s: 'failed',
@@ -145,6 +151,7 @@ export default function App() {
       return
     }
     setPhotoUrl(URL.createObjectURL(photo))
+    setStarted(true)
     lastPhotoBytes.current = photo.size
     setRead({ s: 'reading', what: keepOnDevice ? 'Reading the photo on this device' : 'Reading the photo' })
     try {
@@ -228,11 +235,42 @@ export default function App() {
     if (spoken) void say(spoken)
   }
 
+  /** The Android app has its own camera screen; everywhere else the viewfinder is a dialog. */
+  function openCamera() {
+    if (isNative()) nativeOpenCamera()
+    else setDialog('camera')
+  }
+
   function pickKind(next: Kind) {
+    setStarted(true)
     stopCounting()
     setKind(next)
     setUnsure(new Set())
     setBuildKey((k) => k + 1)
+  }
+
+  /** Start from one of the examples, from the opening screen. */
+  function startWith(next: Kind) {
+    stopCounting()
+    clearPhoto()
+    setUnsure(new Set())
+    setKind(next)
+    edit(EXAMPLES.find((x) => x.kind === next)!.fill({ ...draft, currency: 'USD' }))
+    setBuildKey((k) => k + 1)
+  }
+
+  const today0 = today()
+  const thisBill = { label: draft.bill.label, amount: draft.bill.amount, currency: draft.currency, due: draft.bill.due, usual: draft.bill.usual }
+  const billSaved = bills.some((b) => sameBill(b, thisBill))
+
+  function openBill(b: SavedBill) {
+    stopCounting()
+    clearPhoto()
+    setUnsure(new Set())
+    setKind('bill')
+    edit({ ...draft, currency: b.currency, bill: { label: b.label, amount: b.amount, due: b.due, usual: b.usual, minimum: '' } })
+    setBuildKey((k) => k + 1)
+    stageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   function fillExample() {
@@ -320,6 +358,8 @@ export default function App() {
     void statusKnown.promise.then(() => new Promise((r) => setTimeout(r, 60))).then(() => photoHandler.current(photo)).catch((e) => console.error('shared photo failed', e))
   }), [statusKnown])
 
+  useEffect(() => onNativePhotoFailed(() => setRead({ s: 'failed', message: 'That photo could not be opened. Try taking it again.' })), [])
+
   // Android's Back button closes whatever is open here first. Kotlin leaves the app only when this returns false.
   const backHandler = useRef<() => boolean>(() => false)
   useEffect(() => {
@@ -338,7 +378,7 @@ export default function App() {
   const example = EXAMPLES.find((x) => x.kind === kind)!
   // On a narrow screen the boxes fold away, but never while there is nothing to show: then they are the next step.
   // While there is no answer, or a number is flagged, the boxes are the next step and cannot be folded away.
-  const mustCheck = !told || unsure.size > 0
+  const mustCheck = (!told && started) || unsure.size > 0
   const checkShown = checkOpen || mustCheck
   const checkTitle = photoUrl ? 'Check the numbers against your photo' : 'Check or change the numbers'
 
@@ -367,7 +407,7 @@ export default function App() {
             ref={fileInput} type="file" accept="image/*" capture="environment" hidden
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void onPhoto(f); e.target.value = '' }}
           />
-          <button type="button" className="btn btn-primary" disabled={!canRead} onClick={() => setDialog('camera')}>
+          <button type="button" className="btn btn-primary" disabled={!canRead} onClick={openCamera}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
             Show it a bill, receipt or tag
           </button>
@@ -416,6 +456,17 @@ export default function App() {
               </div>
             ) : told ? (
               <>
+                {photoUrl && (
+                  <div className="from-photo">
+                    <img src={photoUrl} alt="The photo these numbers were read from" />
+                    <div>
+                      <p className="from-photo-title">Read from your photo</p>
+                      <button type="button" className="text-btn" onClick={() => { setCheckOpen(true); requestAnimationFrame(() => document.getElementById('check-h')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })) }}>
+                        Check the numbers against it
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div aria-live="polite" aria-atomic="true" className="say-it">
                   <p className="headline">{told.headline}</p>
                   <p className="detail">{told.detail}</p>
@@ -434,9 +485,37 @@ export default function App() {
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h3v10H5zM10.5 7h3v10h-3zM16 7h3v10h-3z" /></svg>
                     {counting ? 'Stop counting' : 'Count with me'}
                   </button>
+                  {kind === 'bill' && (
+                    <button type="button" className="btn btn-quiet" disabled={billSaved} onClick={() => setBills(addBill(bills, thisBill))}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z" /></svg>
+                      {billSaved ? 'Saved to your bills' : 'Save this bill'}
+                    </button>
+                  )}
                   <Meter source={readSource} sentBytes={sentBytes} />
                 </div>
+                {kind === 'bill' && bills.length > 0 && <BillList bills={sortBills(bills, today0)} today={today0} onOpen={openBill} onPaid={(id) => setBills(removeBill(bills, id))} />}
               </>
+            ) : !started ? (
+              <div className="start">
+                <p className="start-title">Show me a bill, a receipt or a price tag.</p>
+                <p className="start-text">I read the numbers and turn the answer into a picture you can count. Every sum is done by plain code, not AI.</p>
+                <button type="button" className="btn btn-primary btn-big" disabled={!canRead} onClick={openCamera}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+                  Show it something
+                </button>
+                <p className="start-or">Or start from an example:</p>
+                <div className="start-examples">
+                  {KINDS.map((k) => {
+                    const ex = EXAMPLES.find((x) => x.kind === k.id)!
+                    return (
+                      <button type="button" key={k.id} className="start-example" onClick={() => startWith(k.id)}>
+                        <strong>{ex.title}</strong><span>{ex.hint}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {bills.length > 0 && <BillList bills={sortBills(bills, today0)} today={today0} onOpen={openBill} onPaid={(id) => setBills(removeBill(bills, id))} />}
+              </div>
             ) : (
               <div className="empty">
                 <svg viewBox="0 0 120 60" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <rect key={i} x={2 + i * 12} y="14" width="9" height="32" rx="2" />)}</svg>
@@ -526,6 +605,34 @@ export default function App() {
         <div className="modal-actions"><button type="button" className="btn btn-primary" onClick={() => setDialog(null)}>Close</button></div>
       </Modal>
     </div>
+  )
+}
+
+/** Saved bills, soonest first, each with the days left drawn as a short bar. Kept on this device only. */
+function BillList({ bills, today, onOpen, onPaid }: { bills: SavedBill[]; today: Ymd; onOpen: (b: SavedBill) => void; onPaid: (id: string) => void }) {
+  return (
+    <section className="bills" aria-labelledby="bills-h">
+      <h2 id="bills-h">Your bills <span>kept on this device only</span></h2>
+      <ul>
+        {bills.map((b) => {
+          const days = daysLeft(b, today)
+          const late = days !== null && days < 0
+          const cents = parseMoney(b.amount)
+          const fill = days === null ? 0 : late ? 1 : Math.max(0.04, 1 - Math.min(days, 30) / 30)
+          return (
+            <li key={b.id} className={late ? 'bill-late' : days !== null && days <= 3 ? 'bill-soon' : ''}>
+              <button type="button" className="bill-open" onClick={() => onOpen(b)} aria-label={`${b.label || 'Bill'}, ${cents !== null ? formatMoney(cents, b.currency) : b.amount}, ${whenWords(days)}. Open.`}>
+                <span className="bill-name">{b.label || 'Bill'}</span>
+                <span className="bill-amount">{cents !== null ? formatMoney(cents, b.currency) : b.amount}</span>
+                <span className="bill-when">{whenWords(days)}</span>
+                <span className="bill-track" aria-hidden="true"><span style={{ width: `${fill * 100}%` }} /></span>
+              </button>
+              <button type="button" className="btn btn-quiet bill-paid" onClick={() => onPaid(b.id)} aria-label={`Mark ${b.label || 'this bill'} as paid and remove it`}>Paid</button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

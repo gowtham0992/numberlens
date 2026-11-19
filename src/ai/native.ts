@@ -32,6 +32,7 @@ interface AndroidHost {
   generate(id: string, requestJson: string): void
   config(id: string): void
   speak(id: string, text: string, rate: number): void
+  openCamera(): void
   stopSpeaking(): void
 }
 
@@ -50,6 +51,8 @@ declare global {
       progress(id: string, fraction: number): void
       /** a photo shared to the app from the gallery */
       sharedPhoto(base64: string, mimeType: string): void
+      /** a photo handed over could not be opened */
+      photoFailed(): void
       /** Android's Back button: true when the interface closed something itself */
       back(): boolean
     }
@@ -89,6 +92,9 @@ if (typeof window !== 'undefined') {
     back() {
       return onBack ? onBack() : false
     },
+    photoFailed() {
+      onPhotoFailed?.()
+    },
     progress(id, fraction) {
       pending.get(id)?.progress?.(fraction)
     },
@@ -124,6 +130,18 @@ function call<T>(start: (h: AndroidHost, id: string) => void, options: { progres
 }
 
 let onBack: (() => boolean) | null = null
+let onPhotoFailed: (() => void) | null = null
+
+/** What to do when a photo from the native camera or picker could not be opened. */
+export function onNativePhotoFailed(handler: () => void): () => void {
+  onPhotoFailed = handler
+  return () => { if (onPhotoFailed === handler) onPhotoFailed = null }
+}
+
+/** Open the Android app's own camera screen. The photo comes back through onSharedPhoto. */
+export function nativeOpenCamera(): void {
+  host()?.openCamera()
+}
 
 /** Register what Android's Back button should close. Return true when something was closed. */
 export function onBackButton(handler: () => boolean): () => void {

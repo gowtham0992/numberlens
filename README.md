@@ -31,7 +31,7 @@ On an Android phone with Gemini Nano, and in desktop Chrome, the photo or text i
 
 The Android app ([`android/`](android/)) shows the same interface as the web app, loaded from the app's own files, and runs every read in Kotlin through the Firebase AI Logic Android SDK ([`MainActivity.kt`](android/app/src/main/java/com/numberlens/app/MainActivity.kt)). The routing table, the prompt, the checks on what the model returns and all the arithmetic are the one shared TypeScript codebase, so the phone and the browser cannot give different answers to the same numbers. Kotlin is told which inference mode to use for each read and reports back which path served it.
 
-That is a deliberate trade: the pictures and the tested arithmetic are shared rather than rewritten, and the parts that are native are the ones that have to be: inference with schema-constrained output, App Check, Remote Config, the on-device model's download and status, speech through Android's own text-to-speech, the camera permission, the Back button, and "share a photo to NumberLens" from other apps. Output on Android is constrained by a schema generated from [`Reading.kt`](android/app/src/main/java/com/numberlens/app/Reading.kt) (`generateObject`). The Android app is a native shell around a shared interface, not a hand-built Android interface.
+That is a deliberate trade: the pictures and the tested arithmetic are shared rather than rewritten, and the parts that are native are the ones that have to be: the camera screen, inference with schema-constrained output, App Check, Remote Config, the on-device model's download and status, speech through Android's own text-to-speech, the camera permission, the Back button, and "share a photo to NumberLens" from other apps. Output on Android is constrained by a schema generated from [`Reading.kt`](android/app/src/main/java/com/numberlens/app/Reading.kt) (`generateObject`). The Android app is a native shell around a shared interface, not a hand-built Android interface.
 
 Android matters for more than the platform count. A phone is where receipts and price tags are, and on Android the on-device model can read a photo there. On the web, on-device reading is limited to a desktop.
 
@@ -39,7 +39,7 @@ Android matters for more than the platform count. A phone is where receipts and 
 
 **Tested on a Pixel 10 Pro emulator**, which has no on-device model: `PREFER_ON_DEVICE` logged that the model was not available and fell back to the cloud.
 
-**Not yet tested on Android:** the model download on a phone that does not already have it, and a release build with Play Integrity.
+**Not yet tested on Android:** the native camera screen on a real phone (it was tried on the emulator, where the photo came back and, with no on-device model there, the app asked before sending it to the cloud), the model download on a phone that does not already have it, and a release build with Play Integrity.
 
 ## How it differs from asking a chatbot or a search engine
 
@@ -55,7 +55,9 @@ Whether that difference matters in daily life has not been tested with people wh
 - **Count with me.** One button steps a ring across the picture, piece by piece, saying each one aloud: the running price across the tiles, each note and coin, each day until a bill is due. The numbers on screen never move or flicker; only the ring travels.
 - **Put something back.** In "Do I have enough", tap any item to set it aside and see at once whether the rest fits, and what to hand over.
 - **See where it was read.** Every answer shows two places, this device and the cloud, with one lit, and says in words whether anything was sent.
-- **Point the camera.** A live viewfinder freezes the frame the moment you tap, then shows that frame being read.
+- **Point the camera.** On Android this is the app's own camera screen (CameraX): a frame to fill, one large shutter that freezes the picture the moment you tap, and a way to pick a photo instead. On the web it is a live viewfinder in a dialog.
+- **Keep the photo in view.** After a read, the photo stays above its answer, with a link to check the numbers against it.
+- **Save a bill.** A bill can be saved to a list kept only on this device, soonest first, with the days left drawn as a bar and a "Paid" button to clear it.
 
 ## How it works
 
