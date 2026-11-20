@@ -1,7 +1,7 @@
 import {
   bestAnchor, cashPlan, compare, daysBetween, discount, discountTo, formatClock, formatDate, formatDuration, formatMoney,
-  parseClock, parseCount, parseDate, parseMoney, resolveClock, shareWords, timeUntil, total,
-  type Anchor, type AnchorMatch, type CashPlan, type CompareResult, type DiscountResult, type TimeResult,
+  parseClock, parseCount, parseDate, parseMinutes, parseMoney, resolveClock, share, shareWords, sharingFromText, timeUntil, total, trimNumber,
+  type Anchor, type AnchorMatch, type CashPlan, type CompareResult, type DiscountResult, type ShareResult, type TimeResult,
   type TotalResult, type Ymd,
 } from '../engine/engine'
 import { TAX_LINE, type Kind, type OfferFields, type Reading } from '../engine/interpret'
@@ -15,8 +15,10 @@ export interface Draft {
   discount: { label: string; price: string; percentOff: string; now: string }
   compare: { a: OfferFields; b: OfferFields }
   /** `off` marks an item set aside ("what if I put this back?"): still listed, not counted */
-  total: { items: { label: string; amount: string; off?: boolean }[]; have: string; taxPercent: string; printedTotal: string }
-  time: { label: string; now: string; target: string }
+  /** `people` and `tipPercent` are for sharing a bill: how many pay, and a tip added first */
+  total: { items: { label: string; amount: string; off?: boolean }[]; have: string; taxPercent: string; printedTotal: string; people: string; tipPercent: string }
+  /** `travel` is how long it takes to get there, so the answer can be when to leave */
+  time: { label: string; now: string; target: string; travel: string }
   bill: { label: string; amount: string; due: string; usual: string; minimum: string }
 }
 
@@ -33,8 +35,8 @@ export function emptyDraft(currency = 'USD'): Draft {
       a: { label: 'First one', price: '', quantity: '', unit: '' },
       b: { label: 'Second one', price: '', quantity: '', unit: '' },
     },
-    total: { items: [{ label: '', amount: '' }], have: '', taxPercent: '', printedTotal: '' },
-    time: { label: '', now: clockNow(), target: '' },
+    total: { items: [{ label: '', amount: '' }], have: '', taxPercent: '', printedTotal: '', people: '', tipPercent: '' },
+    time: { label: '', now: clockNow(), target: '', travel: '' },
     bill: { label: '', amount: '', due: '', usual: '', minimum: '' },
   }
 }
@@ -66,13 +68,13 @@ export const EXAMPLES: { kind: Kind; title: string; hint: string; fill: (d: Draf
       ...d,
       total: {
         items: [{ label: 'Milk', amount: '1.89' }, { label: 'Bread', amount: '2.50' }, { label: 'Eggs', amount: '3.99' }],
-        have: '10', taxPercent: '', printedTotal: '',
+        have: '10', taxPercent: '', printedTotal: '', people: '', tipPercent: '',
       },
     }),
   },
   {
-    kind: 'time', title: 'A departure board', hint: 'Bus leaves at 3:30 pm',
-    fill: (d) => ({ ...d, time: { label: 'The bus', now: '2:05 pm', target: '3:30 pm' } }),
+    kind: 'time', title: 'A departure board', hint: 'When do I leave for the 3:30 bus?',
+    fill: (d) => ({ ...d, time: { label: 'The bus', now: '2:05 pm', target: '3:30 pm', travel: '20' } }),
   },
   {
     kind: 'bill', title: 'A bill to pay', hint: 'How much, and by when?',
@@ -105,6 +107,9 @@ export function applyReading(d: Draft, r: Reading, addToBasket = false): Draft {
           taxPercent: addToBasket ? d.total.taxPercent : '',
           // A printed total belongs to one receipt; it means nothing for a basket built from several reads.
           printedTotal: addToBasket && kept.length ? '' : r.printedTotal ?? '',
+          // Sharing is the person's own choice, not something read: it is kept while a basket is built up, and cleared for a new receipt.
+          people: addToBasket ? d.total.people : '',
+          tipPercent: addToBasket ? d.total.tipPercent : '',
         },
       }
     }
@@ -117,10 +122,35 @@ export function applyReading(d: Draft, r: Reading, addToBasket = false): Draft {
           label: r.label,
           target: r.unsure.includes('time.target') ? '' : r.target,
           now: r.unsure.includes('time.now') ? '' : r.now ?? clockNow(),
+          // How long it takes to get there is the person's own number, so a new photo does not carry an old one over.
+          travel: '',
         },
       }
     case 'bill':
       return { ...d, currency, bill: { label: r.label, amount: r.amount, due: r.due, usual: '', minimum: r.minimum } }
+  }
+}
+
+/**
+ * Sharing said in a typed sentence ("for 4 of us, plus a 15% tip"), applied to the bill just read.
+ * A model asked to list prices tends to turn "15% tip" into a line of 15.00, so when the sentence
+ * gives the tip as a percent, any tip line it listed is dropped and the tip is worked out by code.
+ */
+export function applySharing(d: Draft, typed: string): Draft {
+  const said = sharingFromText(typed)
+  if (said.people === undefined && said.tipPercent === undefined) return d
+  const tipSaid = said.tipPercent !== undefined
+  const items = tipSaid ? d.total.items.filter((i) => !/\b(tip|gratuity|service)\b/i.test(i.label)) : d.total.items
+  return {
+    ...d,
+    total: {
+      ...d.total,
+      items: items.length ? items : d.total.items,
+      // A total the model stated may already have its own tip line added in, so it no longer applies.
+      printedTotal: tipSaid ? '' : d.total.printedTotal,
+      people: said.people !== undefined ? String(said.people) : d.total.people,
+      tipPercent: tipSaid ? String(said.tipPercent) : d.total.tipPercent,
+    },
   }
 }
 
@@ -129,8 +159,9 @@ export function applyReading(d: Draft, r: Reading, addToBasket = false): Draft {
 export type Answer =
   | { kind: 'discount'; label: string; r: DiscountResult }
   | { kind: 'compare'; a: string; b: string; r: CompareResult }
-  | { kind: 'total'; items: { label: string; amount: number }[]; lines: BasketLine[]; r: TotalResult; cash: CashPlan | null }
-  | { kind: 'time'; now: number; target: number; r: TimeResult }
+  | { kind: 'total'; items: { label: string; amount: number }[]; lines: BasketLine[]; r: TotalResult; cash: CashPlan | null; split?: ShareResult }
+  /** `travel` is the minutes it takes to get there (0 when not given); `leave` is the time to set off */
+  | { kind: 'time'; now: number; target: number; r: TimeResult; travel: number; leave?: number }
   | { kind: 'bill'; amount: number; due: Ymd; days: number; usual?: number }
 
 /** One line of the basket as shown in the picture. `index` is its place in the draft, for tapping it in or out. */
@@ -286,8 +317,26 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
       : asideSum < printedTotal ? printedTotal - asideSum
         : Math.round(printedTotal * (allLines > 0 ? Math.max(allLines - asideSum, 0) / allLines : 0))
     const r = disagrees && trusted > 0 ? { ...total([{ label: 'Receipt total', amount: trusted }], have), subtotal: trusted } : summed
-    const anchor = bestAnchor(r.total, anchors)
+    // Sharing the bill, with or without a tip added first.
+    const peopleText = d.total.people.trim()
+    const peopleN = Number(peopleText)
+    if (peopleText && !(Number.isInteger(peopleN) && peopleN >= 1 && peopleN <= 50)) problems['total.people'] = 'Type how many people, like 4'
+    const tipText = d.total.tipPercent.trim()
+    const tipN = Number(tipText.replace('%', ''))
+    if (tipText && !(tipN >= 0 && tipN <= 100)) problems['total.tipPercent'] = 'Type a number from 0 to 100'
+    const people = peopleText && !problems['total.people'] ? peopleN : 1
+    const tipRate = tipText && !problems['total.tipPercent'] ? tipN : 0
+    const split = people > 1 || tipRate > 0 ? share(r.total, people, tipRate, d.currency) : undefined
+    const sharing = split !== undefined && split.people > 1
+    const bill = split ? split.withTip : r.total
+    // When the bill is shared, "do I have enough" is about your own part of it.
+    const mine = split ? split.each : r.total
+    const enough = r.have === undefined ? undefined : r.have >= mine
+    const gap = r.have === undefined ? undefined : Math.abs(r.have - mine)
+    const anchor = bestAnchor(mine, anchors)
     const notes: Told['notes'] = []
+    if (split && split.tip > 0) notes.push({ text: `That includes a tip of ${m(split.tip)}, which is ${trimNumber(tipRate)}% of the bill.`, tone: 'ok' })
+    if (sharing && split.over > 0) notes.push({ text: `Each part is rounded up, so together you pay ${m(split.over)} more than the bill.`, tone: 'ok' })
     if (aside.length) notes.push({ text: `${aside.length === 1 ? `${aside[0].label} is` : `${aside.length} things are`} set aside and not counted.`, tone: 'ok' })
     if (r.tax > 0) notes.push({ text: `That includes ${m(r.tax)} of tax.`, tone: 'ok' })
     if (r.tax > 0 && items.some((i) => TAX_LINE.test(i.label))) {
@@ -300,21 +349,29 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
         : { text: `That is ${aside.length ? 'worked out from' : ''} the total printed on the receipt${aside.length ? ', less what you set aside' : ''}. The lines read from it add up to ${m(allLines)}, so one is misread or missing. Check the list.`.replace('That is  the', 'That is the'), tone: 'warn' })
     }
     // What to hand over: for the whole total when there is enough (or no amount given).
-    const cash = r.have === undefined || r.enough ? cashPlan(r.total, d.currency) : null
-    const answer: Answer = { kind, items, lines, r, cash }
+    const cash = r.have === undefined || enough ? cashPlan(mine, d.currency) : null
+    const answer: Answer = { kind, items, lines, r: r.have === undefined ? r : { ...r, enough, difference: gap }, cash, split }
     const count = disagrees ? 'Taken from the receipt’s own total.' : `${items.length} ${items.length === 1 ? 'thing' : 'things'} added up.`
     if (r.have === undefined) {
-      return { problems, told: { answer, tone: 'ok', notes, headline: `It comes to ${m(r.total)}`, detail: count, anchorAmount: r.total, anchor } }
+      return {
+        problems,
+        told: {
+          answer, tone: 'ok', notes, anchorAmount: mine, anchor,
+          headline: sharing ? `${m(mine)} each` : `It comes to ${m(bill)}`,
+          detail: sharing ? `${m(bill)} shared between ${split.people} people.` : count,
+        },
+      }
     }
+    const lead = sharing ? `Your part is ${m(mine)}` : `It comes to ${m(bill)}`
     return {
       problems,
       told: {
-        answer, notes, tone: r.enough ? 'ok' : 'warn',
-        headline: r.enough ? (r.difference === 0 ? 'You have exactly enough' : 'You have enough') : `You are ${m(r.difference!)} short`,
-        detail: r.enough
-          ? r.difference === 0 ? `It comes to ${m(r.total)}, and you have ${m(r.have)}.` : `It comes to ${m(r.total)}. You get ${m(r.difference!)} back from ${m(r.have)}.`
-          : `It comes to ${m(r.total)}. You have ${m(r.have)}.`,
-        anchorAmount: r.total, anchor,
+        answer, notes, tone: enough ? 'ok' : 'warn',
+        headline: enough ? (gap === 0 ? 'You have exactly enough' : 'You have enough') : `You are ${m(gap!)} short`,
+        detail: enough
+          ? gap === 0 ? `${lead}, and you have ${m(r.have)}.` : `${lead}. You get ${m(gap!)} back from ${m(r.have)}.`
+          : `${lead}. You have ${m(r.have)}.`,
+        anchorAmount: mine, anchor,
       },
     }
   }
@@ -328,7 +385,14 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     if (target === null) return none('Add the time it happens.')
     const r = timeUntil(now, target)
     const what = d.time.label.trim()
-    const answer: Answer = { kind, now, target, r }
+    // How long it takes to get there turns "how long until" into "when do I leave".
+    const travelText = d.time.travel.trim()
+    const travelN = travelText ? parseMinutes(travelText) : 0
+    if (travelText && (travelN === null || travelN > 600)) problems['time.travel'] = 'Type the minutes, like 20'
+    const travel = travelText && !problems['time.travel'] ? travelN! : 0
+    const free = r.minutes - travel
+    const leave = travel > 0 && free >= 0 ? (now + free) % 1440 : undefined
+    const answer: Answer = { kind, now, target, r, travel, leave }
     const notes: Told['notes'] = []
     if (!/[ap]\.?m/i.test(d.time.target) && parseClock(d.time.target)! !== target) {
       notes.push({ text: `"${d.time.target.trim()}" was read as ${formatClock(target)}. Add am or pm if that is wrong.`, tone: 'ok' })
@@ -340,6 +404,23 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
           answer, notes, tone: 'warn',
           headline: `That was ${formatDuration(r.missedBy)} ago`,
           detail: `${formatClock(target)} has already passed. It is ${formatClock(now)} now. The next ${formatClock(target)} is in ${formatDuration(r.minutes)}.`,
+        },
+      }
+    }
+    if (travel > 0) {
+      const goes = `${what || 'It'} is at ${formatClock(target)}${r.tomorrow ? ' tomorrow' : ''}, and getting there takes you ${formatDuration(travel)}.`
+      if (free < 0) {
+        return {
+          problems,
+          told: { answer, notes, tone: 'warn', headline: `You would be ${formatDuration(-free)} late`, detail: `${goes} That is only ${formatDuration(r.minutes)} from now.` },
+        }
+      }
+      return {
+        problems,
+        told: {
+          answer, notes, tone: free === 0 ? 'warn' : 'ok',
+          headline: free === 0 ? 'Leave now' : `Leave by ${formatClock(leave!)}`,
+          detail: `${free === 0 ? '' : `That is in ${formatDuration(free)}. `}${goes}`,
         },
       }
     }

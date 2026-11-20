@@ -1,6 +1,6 @@
 # NumberLens
 
-**See what the numbers mean.** NumberLens is a private number translator for people with dyscalculia. Show it a bill, a bank letter, a receipt or a price, and it turns the numbers into a picture you can count: days on a calendar, notes and coins, tiles, a clock.
+**See what the numbers mean.** NumberLens is a private number translator for people with dyscalculia. Show it a bill, a bank letter, a receipt or a price, and it turns the numbers into a picture you can count: days on a calendar, notes and coins, tiles, blocks of time.
 
 Live demo: https://numberlens-aid.web.app
 
@@ -16,9 +16,22 @@ NumberLens answers the questions numbers raise in a day:
 - A basket or a receipt: do I have enough, what do I hand over, and what if I put something back?
 - "30% off", or "was $16, now $11": what do I pay?
 - "3 for $5" or "$1.89 each": which is cheaper?
-- "Departs 3:30 pm": how long is that from now, or did I just miss it?
+- A restaurant bill: what is my part, with the tip?
+- "Departs 3:30 pm": when do I leave, or did I just miss it?
 
 On an Android phone with Gemini Nano, and in desktop Chrome, the photo or text is read on the device and never uploaded. Elsewhere it is read in the cloud, and the app asks before any photo is sent.
+
+## What the design is based on
+
+No one with dyscalculia has tried NumberLens yet (see [Limits](#limits)). Until someone has, the design leans on what people with dyscalculia have written about their days, and on published guidance. Three things in the app changed because of it.
+
+- **There is no clock face.** In the first-hand accounts we read, and in the British Dyslexia Association's list of adult difficulties, reading a clock and judging how long something takes come up more than anything to do with money. The first version drew the wait as a clock with two hands. It now gives the time to leave in words ("Leave by 3:10 pm"), with the wait as blocks to count: fives, quarter hours or hours. Nothing counts down.
+- **Nothing has to be typed to get an answer.** Government guidance for dyscalculia says not to make people remember or retype numbers. Minutes to get there, people sharing a bill and the tip are one-tap choices, and a photo fills in the rest.
+- **Pictures come in small groups.** Adults with dyscalculia take in about three things at a glance rather than four ([Gliksman and Henik, 2019](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6634361/)). The ten price tiles sit in two fives, and blocks of time and shares of a bill in threes and fours.
+
+The wording follows the same sources: 12-hour times with am and pm, "midday" and "midnight" by name, "6 hours 30 minutes" not "6.5 hrs", and every picture with a sentence beside it ([NHS service manual](https://service-manual.nhs.uk/content/numbers-measurements-dates-time), [DWP and HMRC dyscalculia poster](https://github.com/abbott567/dyscalculia-poster), [W3C cognitive accessibility guidance](https://w3c.github.io/coga/content-usable/)).
+
+Two cautions. The evidence for countable pictures is from adults with low numeracy in general ([Galesic and others, 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2775772)), not from people with dyscalculia, and we found no trial of any aid like this in adults with dyscalculia. Estimates of how common dyscalculia is range from 3 to 7 in every 100 people ([Haberstroh and Schulte-Körne, 2019](https://pubmed.ncbi.nlm.nih.gov/30905334/)).
 
 ## Two platforms, one set of sums
 
@@ -41,7 +54,7 @@ Android matters for more than the platform count. A phone is where receipts and 
 
 The native camera screen was tried on the Pixel with two online order pages on a laptop screen, read on-device. The first answer was wrong (the model took an offered add-on for something bought). The second order was first declined: the model missed the product price and read only the discount and fees. The app now falls back to the order's own printed total in that case and flags the list; on a re-read of the same photo it answered $16.39, which is right, with the list flagged for checking. Online order pages, with offers and discounts mixed in, are clearly harder than paper receipts. One more pass of all 26 test photos through the current photo code gave the same per-photo results as the table below.
 
-**Not yet tested on Android:** the model download on a phone that does not already have it, and a release build with Play Integrity.
+**Not yet tested on Android:** the "leave by" answer, bill sharing and the release build on a real phone (the debug build's cloud read, with replay protection enforced, was checked on the emulator), the model download on a phone that does not already have it, and Play Integrity on a real device.
 
 ## How it differs from asking a chatbot or a search engine
 
@@ -50,12 +63,14 @@ The native camera screen was tried on the Pixel with two online order pages on a
 - **It says when it could not read something** and leaves that box blank, with the photo beside it, instead of filling in a plausible figure.
 - **Private papers can stay on the device.**
 
-Whether that difference matters in daily life has not been tested with people who have dyscalculia. See "Status and honest limits".
+Whether that difference matters in daily life has not been tested with people who have dyscalculia. See [Limits](#limits).
 
 ## Things you can do with the answer
 
 - **Count with me.** One button steps a ring across the picture, piece by piece, saying each one aloud: the running price across the tiles, each note and coin, each day until a bill is due. The numbers on screen never move or flicker; only the ring travels.
 - **Put something back.** In "Do I have enough", tap any item to set it aside and see at once whether the rest fits, and what to hand over.
+- **Share a bill.** Tap how many people are paying and a tip, or type "dinner came to $84.60 for 4 of us". The answer is your part, drawn as one block per person, and "do I have enough" is then about your part. Each part is rounded up so the bill is always covered. The split is picked out and worked out by code, not by the model.
+- **Know when to leave.** Tap how many minutes it takes you to get there, and "how long until" becomes "Leave by 3:10 pm", with the time that is yours solid and the time spent getting there striped.
 - **See where it was read.** Every answer shows two places, this device and the cloud, with one lit, and says in words whether anything was sent.
 - **Point the camera.** On Android this is the app's own camera screen (CameraX): a frame to fill, one large shutter that freezes the picture the moment you tap, and a way to pick a photo instead. On the web it is a live viewfinder in a dialog.
 - **Keep the photo in view.** After a read, the photo stays above its answer, with a link to check the numbers against it.
@@ -126,6 +141,8 @@ The evaluation page (`?eval` on the web app) runs the same cases, plus 16 typed 
 
 An earlier version asked the model to rephrase the answer in one friendly sentence, with a filter that rejected any sentence containing a number the engine had not produced. On-device, the model wrote that *saving $30* was "about a week's worth of groceries" when the engine's answer was that the *$90 price* was. Every number was real, so the filter passed it, but it was attached to the wrong thing. For someone who cannot sanity-check a figure, that is the worst kind of error. The feature was removed, and every sentence is now built by code.
 
+The wait until a departure was first drawn as a clock face with two hands and a shaded slice. Reading a clock is the difficulty adults with dyscalculia describe most often, so the picture meant to help was the one thing many of them could not read. It was replaced with the time to leave in words and blocks to count.
+
 ## Works with no signal
 
 NumberLens is an installable web app with an offline shell ([`public/sw.js`](public/sw.js)).
@@ -139,7 +156,7 @@ The limit of that test: the computer itself was still online, so it shows the ap
 ## Firebase products used
 
 - **Firebase AI Logic** (`firebase/ai`): hybrid inference with Gemini Nano in Chrome and a Gemini cloud model, four inference modes each chosen for a stated reason, and schema-constrained output on the web and Android paths (the same fields; on Android the schema is generated from `Reading.kt`).
-- **App Check**: reCAPTCHA Enterprise in production, debug token in development. Started at page load so the token is ready before the first read.
+- **App Check**: enforced for Firebase AI Logic, with **replay protection** also enforced: both apps ask for limited-use tokens (`useLimitedUseAppCheckTokens`), so each cloud request carries a token that can be spent once. reCAPTCHA Enterprise on the web, Play Integrity in the Android release build, a debug token in development. Started at page load so the token is ready before the first read.
 - **Remote Config**: `cloud_model` changes the cloud model without a release, and `cloud_photo_enabled` is a kill switch for the consented cloud photo route. Both keys are read on the web and, through the Android SDK, in the Android app.
 - **Hosting**: the live demo.
 
@@ -173,6 +190,8 @@ cd android && ./gradlew :app:assembleDebug
 
 The first command builds the shared interface into the app's assets; the second builds the app. In a debug build App Check uses the debug provider: the token it prints in Logcat has to be registered under App Check in the Firebase console.
 
+A release build (`./gradlew :app:assembleRelease`) is signed with the key named in `android/keystore.properties`, which is not in the repository, and uses Play Integrity for App Check. The app is not on Google Play, so the project's App Check settings accept an app that Play does not recognise, as the Firebase guide describes for apps distributed outside Play. **Status:** on an emulator the release build opens and shows the interface, but its cloud read was rejected by App Check, most likely because Play Integrity cannot vouch for an emulator. It has not yet been tried on a real phone, so no release file is published yet.
+
 On-device reading needs desktop Chrome with the built-in Gemini Nano model available. Without it, text falls back to the cloud and photos ask for consent first. Open `http://localhost:5173/?eval` to run the evaluation.
 
 ```bash
@@ -182,7 +201,7 @@ npm run build    # production build
 
 ## Limits
 
-- **Not yet tried by people with dyscalculia.** The design choices are informed guesses until it has been.
+- **Not yet tried by people with dyscalculia.** The design follows first-hand accounts and published guidance (see "What the design is based on"), which is not the same as someone using it.
 - **No real bill or payslip has been tested**, only a synthetic letter and typed sentences.
 - **Busy departure boards** are flagged for checking more often than they are answered. Frame one line of the board.
 - **On-device reading** needs the Android app on a phone with Gemini Nano, or desktop Chrome. In a phone's browser the same interface uses the cloud, with consent for each photo.
@@ -191,7 +210,7 @@ npm run build    # production build
 
 ## What was built during the submission period
 
-Everything in this repository was written during the hackathon, with an AI coding assistant. No pre-existing code is included beyond open-source dependencies (React, Vite, the Firebase JS SDK, and the Atkinson Hyperlegible Next typeface).
+Everything in this repository was written during the hackathon, with an AI coding assistant; the first commit is dated 16 November 2026. No pre-existing code is included beyond open-source dependencies (React, Vite, the Firebase JS and Android SDKs, AndroidX and CameraX, and the Atkinson Hyperlegible Next typeface).
 
 ## Licence
 

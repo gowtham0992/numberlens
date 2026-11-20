@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   bestAnchor, cashPlan, compare, daysBetween, discount, formatDuration, friendlyCount, normaliseUnit,
-  parseClock, parseDate, parseMoney, resolveClock, shareWords, timeUntil, total, type Anchor,
+  formatClock, parseClock, parseDate, parseMinutes, parseMoney, resolveClock, share, shareWords, sharingFromText, timeUntil, total, type Anchor,
 } from './engine'
 import { toReading } from './interpret'
-import { applyReading, emptyDraft, tell } from '../lib/draft'
+import { applyReading, applySharing, emptyDraft, tell } from '../lib/draft'
 
 const TODAY = { y: 2026, m: 11, d: 16 }
 
@@ -252,7 +252,7 @@ describe('toReading: the model is an unreliable reader', () => {
     expect(r?.kind === 'total' && r.items.length).toBe(5)
   })
   it('treats a card slip that prints only a total as one thing bought', () => {
-    expect(read({ kind: 'total', currency: 'EUR', items: [], printedTotal: '29,65' }))
+    expect(read({ kind: 'total', currency: 'EUR', items: [], printedTotal: '29,65', people: '', tipPercent: '' }))
       .toMatchObject({ kind: 'total', items: [{ label: 'Total', amount: '29.65' }], unsure: [] })
   })
   it('keeps the leading lines that add up, whatever language the tax lines are in', () => {
@@ -287,7 +287,7 @@ describe('toReading: the model is an unreliable reader', () => {
     expect(toReading(JSON.stringify({ kind: 'time', targetTime: '21:45' }), TODAY, 'text')?.unsure).toEqual([])
   })
   it('does not mistake a per-litre price on a shelf label for a receipt total', () => {
-    const r = read({ kind: 'total', currency: 'EUR', items: [{ label: 'Cola 1.5 L', amount: '2.09' }], printedTotal: '1.393/l' })
+    const r = read({ kind: 'total', currency: 'EUR', items: [{ label: 'Cola 1.5 L', amount: '2.09' }], printedTotal: '1.393/l', people: '', tipPercent: '' })
     expect(r).toMatchObject({ kind: 'total', unsure: [] })
     expect(r?.kind === 'total' && r.printedTotal).toBeUndefined()
   })
@@ -358,10 +358,10 @@ describe('tell: the answer in words', () => {
   })
   it('adds a new read to the basket when asked, and drops the old receipt total', () => {
     const d = emptyDraft()
-    d.total = { items: [{ label: 'Milk', amount: '1.89' }], have: '10', taxPercent: '', printedTotal: '1.89' }
+    d.total = { items: [{ label: 'Milk', amount: '1.89' }], have: '10', taxPercent: '', printedTotal: '1.89', people: '', tipPercent: '' }
     const next = applyReading(d, { kind: 'total', items: [{ label: 'Bread', amount: '2.50' }], unsure: [] }, true)
     expect(next.total.items.length).toBe(2)
-    expect(next.total).toMatchObject({ have: '10', printedTotal: '' })
+    expect(next.total).toMatchObject({ have: '10', printedTotal: '', people: '', tipPercent: '' })
   })
   it('rejects a negative price with a message on that field', () => {
     const d = emptyDraft()
@@ -375,10 +375,109 @@ describe('tell: the answer in words', () => {
   })
   it('warns about a bus that left five minutes ago instead of saying 23 hours', () => {
     const d = emptyDraft()
-    d.time = { label: 'The bus', now: '3:35 pm', target: '3:30 pm' }
+    d.time = { label: 'The bus', now: '3:35 pm', target: '3:30 pm', travel: '' }
     const told = tell('time', d, anchors, TODAY).told!
     expect(told.headline).toBe('That was 5 minutes ago')
     expect(told.tone).toBe('warn')
+  })
+  it('works back from a departure to when to leave', () => {
+    const d = emptyDraft()
+    d.time = { label: 'The bus', now: '2:05 pm', target: '3:30 pm', travel: '20' }
+    const told = tell('time', d, anchors, TODAY).told!
+    expect(told.headline).toBe('Leave by 3:10 pm')
+    expect(told.detail).toBe('That is in 1 hour 5 minutes. The bus is at 3:30 pm, and getting there takes you 20 minutes.')
+    expect(told.answer).toMatchObject({ kind: 'time', travel: 20, leave: 15 * 60 + 10 })
+  })
+  it('says how late you would be when getting there takes longer than the wait', () => {
+    const d = emptyDraft()
+    d.time = { label: '', now: '3:20 pm', target: '3:30 pm', travel: '25 min' }
+    const told = tell('time', d, anchors, TODAY).told!
+    expect(told.headline).toBe('You would be 15 minutes late')
+    expect(told.tone).toBe('warn')
+    expect(told.answer).toMatchObject({ kind: 'time', travel: 25 })
+    expect((told.answer as { leave?: number }).leave).toBeUndefined()
+  })
+  it('says leave now when there is no time to spare, and works across midnight', () => {
+    const d = emptyDraft()
+    d.time = { label: '', now: '3:00 pm', target: '3:30 pm', travel: '30' }
+    expect(tell('time', d, anchors, TODAY).told!.headline).toBe('Leave now')
+    d.time = { label: 'The night bus', now: '11:40 pm', target: '12:30 am', travel: '20' }
+    expect(tell('time', d, anchors, TODAY).told!.headline).toBe('Leave by 12:10 am')
+  })
+  it('flags a travel time it cannot read, and still answers without it', () => {
+    const d = emptyDraft()
+    d.time = { label: '', now: '2:05 pm', target: '3:30 pm', travel: 'a while' }
+    const out = tell('time', d, anchors, TODAY)
+    expect(out.problems['time.travel']).toBeTruthy()
+    expect(out.told!.headline).toBe('1 hour 25 minutes')
+  })
+  it('names midday and midnight instead of 12:00 pm and 12:00 am, and reads them back', () => {
+    expect(formatClock(720)).toBe('midday')
+    expect(formatClock(0)).toBe('midnight')
+    expect(formatClock(725)).toBe('12:05 pm')
+    expect(parseClock('midday')).toBe(720)
+    expect(parseClock('12 noon')).toBe(720)
+    expect(parseClock('midnight')).toBe(0)
+    // "midday" must never be taken for midnight because midnight happens to be nearer.
+    expect(resolveClock('midday', 23 * 60 + 50)).toBe(720)
+  })
+  it.each([['20', 20], ['20 min', 20], ['1 hour 30', 90], ['1h30', 90], ['1:15', 75], ['2 hours', 120]])('reads "%s" as %i minutes', (text, minutes) => {
+    expect(parseMinutes(text)).toBe(minutes)
+  })
+  it.each(['', 'soon', '1:75', '-5'])('does not guess a travel time from "%s"', (text) => expect(parseMinutes(text)).toBeNull())
+  it('shares a bill so the parts always cover it', () => {
+    expect(share(10000, 3)).toEqual({ people: 3, tip: 0, withTip: 10000, each: 3334, over: 2 })
+    expect(share(8000, 4, 15)).toEqual({ people: 4, tip: 1200, withTip: 9200, each: 2300, over: 0 })
+    // Yen has no smaller unit: a part is never ¥1,333.33.
+    expect(share(400000, 3, 0, 'JPY')).toMatchObject({ each: 133400, over: 200 })
+    expect(share(5000, 0)).toMatchObject({ people: 1, each: 5000 })
+  })
+  it.each([
+    ['Dinner came to $84.60 for 4 of us', { people: 4 }],
+    ['split the bill between three, 15% tip', { people: 3, tipPercent: 15 }],
+    ['Pizza 42 shared by 6 people plus a tip of 10 percent', { people: 6, tipPercent: 10 }],
+    ['Milk 1.89, bread 2.50, I have a 10', {}],
+    ['which is cheaper between 2 and 3 litres', {}],
+    ['lunch 20 with 18% service', { tipPercent: 18 }],
+  ])('picks out how "%s" is shared', (text, want) => expect(sharingFromText(text)).toEqual(want))
+  it('works the tip out by code when a sentence gives it as a percent, dropping the line a model made of it', () => {
+    // Read in the cloud from "Dinner 84.60 dollars for 4 of us plus 15% tip": the model listed "Tip 15.00".
+    const read = applyReading(emptyDraft(), { kind: 'total', items: [{ label: 'Dinner', amount: '84.60' }, { label: 'Tip', amount: '15' }], printedTotal: '99.60', unsure: [] })
+    const d = applySharing(read, 'Dinner 84.60 dollars for 4 of us plus 15% tip')
+    expect(d.total).toMatchObject({ items: [{ label: 'Dinner', amount: '84.60' }], people: '4', tipPercent: '15', printedTotal: '' })
+    const told = tell('total', d, anchors, TODAY).told!
+    expect(told.headline).toBe('$24.33 each')
+    expect(told.detail).toBe('$97.29 shared between 4 people.')
+    // A sentence that says nothing about sharing leaves the read exactly as it was.
+    expect(applySharing(read, 'Dinner 84.60 and a tip of 15 dollars')).toBe(read)
+  })
+  it('answers a shared restaurant bill with each person’s part, and judges "enough" against that part', () => {
+    const d = emptyDraft()
+    d.total = { items: [{ label: 'Dinner', amount: '80' }], have: '', taxPercent: '', printedTotal: '', people: '4', tipPercent: '15' }
+    const told = tell('total', d, anchors, TODAY).told!
+    expect(told.headline).toBe('$23 each')
+    expect(told.detail).toBe('$92 shared between 4 people.')
+    expect(told.notes[0].text).toBe('That includes a tip of $12, which is 15% of the bill.')
+    d.total.have = '20'
+    const short = tell('total', d, anchors, TODAY).told!
+    expect(short.headline).toBe('You are $3 short')
+    expect(short.detail).toBe('Your part is $23. You have $20.')
+    d.total.have = '25'
+    expect(tell('total', d, anchors, TODAY).told!.detail).toBe('Your part is $23. You get $2 back from $25.')
+  })
+  it('adds a tip for one person without calling it a share', () => {
+    const d = emptyDraft()
+    d.total = { items: [{ label: 'Lunch', amount: '20' }], have: '', taxPercent: '', printedTotal: '', people: '', tipPercent: '20' }
+    const told = tell('total', d, anchors, TODAY).told!
+    expect(told.headline).toBe('It comes to $24')
+    expect(told.answer).toMatchObject({ kind: 'total', split: { people: 1, tip: 400, each: 2400 } })
+  })
+  it('rejects a number of people it cannot use, and answers for the whole bill', () => {
+    const d = emptyDraft()
+    d.total = { items: [{ label: 'Dinner', amount: '80' }], have: '', taxPercent: '', printedTotal: '', people: '2.5', tipPercent: '' }
+    const out = tell('total', d, anchors, TODAY)
+    expect(out.problems['total.people']).toBeTruthy()
+    expect(out.told!.headline).toBe('It comes to $80')
   })
   it('counts the days to a bill and compares it to usual', () => {
     const d = emptyDraft()
@@ -390,24 +489,24 @@ describe('tell: the answer in words', () => {
   it('applies a typed tax rate even when the list came from a receipt', () => {
     const d = emptyDraft()
     // Typing a tax rate clears the printed total in the editor; with none, the tax is simply added.
-    d.total = { items: [{ label: 'Milk', amount: '10.00' }], have: '', taxPercent: '10', printedTotal: '' }
+    d.total = { items: [{ label: 'Milk', amount: '10.00' }], have: '', taxPercent: '10', printedTotal: '', people: '', tipPercent: '' }
     expect(tell('total', d, anchors, TODAY).told!.headline).toBe('It comes to $11')
   })
   it('takes exactly the price of a set-aside item off a receipt whose lines disagree with its total', () => {
     const d = emptyDraft()
-    d.total = { items: [{ label: 'Coffee', amount: '5.00', off: true }, { label: 'Cake', amount: '15.00' }], have: '', taxPercent: '', printedTotal: '100.00' }
+    d.total = { items: [{ label: 'Coffee', amount: '5.00', off: true }, { label: 'Cake', amount: '15.00' }], have: '', taxPercent: '', printedTotal: '100.00', people: '', tipPercent: '' }
     expect(tell('total', d, anchors, TODAY).told!.headline).toBe('It comes to $95')
   })
   it('keeps the basket on screen when everything is set aside, so things can be tapped back', () => {
     const d = emptyDraft()
-    d.total = { items: [{ label: 'Milk', amount: '1.89', off: true }, { label: 'Bread', amount: '2.50', off: true }], have: '10', taxPercent: '', printedTotal: '' }
+    d.total = { items: [{ label: 'Milk', amount: '1.89', off: true }, { label: 'Bread', amount: '2.50', off: true }], have: '10', taxPercent: '', printedTotal: '', people: '', tipPercent: '' }
     const told = tell('total', d, anchors, TODAY).told!
     expect(told.headline).toBe('Nothing left in the basket')
     expect(told.answer.kind === 'total' && told.answer.lines.length).toBe(2)
   })
   it('never makes the total go UP when an item is set aside on a receipt whose lines disagree', () => {
     const d = emptyDraft()
-    d.total = { items: [{ label: 'A', amount: '10.00', off: true }, { label: 'B', amount: '10.00' }], have: '', taxPercent: '', printedTotal: '8.00' }
+    d.total = { items: [{ label: 'A', amount: '10.00', off: true }, { label: 'B', amount: '10.00' }], have: '', taxPercent: '', printedTotal: '8.00', people: '', tipPercent: '' }
     expect(tell('total', d, anchors, TODAY).told!.headline).toBe('It comes to $4')
   })
   it('leaves a flagged time blank instead of quietly using this device’s clock', () => {
@@ -427,7 +526,7 @@ describe('tell: the answer in words', () => {
   })
   it('checks the lines against the receipt’s printed total', () => {
     const d = emptyDraft()
-    d.total = { items: [{ label: 'Milk', amount: '3.49' }, { label: 'Eggs', amount: '5.10' }], have: '', taxPercent: '', printedTotal: '26.69' }
+    d.total = { items: [{ label: 'Milk', amount: '3.49' }, { label: 'Eggs', amount: '5.10' }], have: '', taxPercent: '', printedTotal: '26.69', people: '', tipPercent: '' }
     const told = tell('total', d, anchors, TODAY).told!
     expect(told.notes[0]).toMatchObject({ tone: 'warn' })
     // The receipt's own total is what was charged, so that is the answer.

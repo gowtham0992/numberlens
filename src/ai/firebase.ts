@@ -63,7 +63,9 @@ export function getFirebase(): { app: FirebaseApp; ai: AI } | null {
       })
     }
 
-    ai = getAI(app, { backend: new GoogleAIBackend() })
+    // Limited-use App Check tokens: each cloud request carries a token that is spent once, so a
+    // captured request cannot be replayed against the project's quota (replay protection).
+    ai = getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: true })
 
     remoteConfig = getRemoteConfig(app)
     remoteConfig.defaultConfig = { ...REMOTE_DEFAULTS }

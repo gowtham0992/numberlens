@@ -1,9 +1,10 @@
-import { formatClock, formatMoney, type AnchorMatch, type Piece, type Ymd } from '../engine/engine'
+import { formatClock, formatDuration, formatMoney, type AnchorMatch, type Piece, type Ymd } from '../engine/engine'
+import type { ReactNode } from 'react'
 import type { Answer } from '../lib/draft'
 
 /**
  * Number pictures. Each answer is drawn as something that can be counted or
- * compared by eye: tiles, packs, notes and coins, a clock, a calendar.
+ * compared by eye: tiles, packs, notes and coins, blocks of time, a calendar.
  * Digits appear only as labels on the thing they belong to.
  *
  * Every figure carries the full answer as its accessible name, and its
@@ -14,18 +15,18 @@ import type { Answer } from '../lib/draft'
 
 type Money = (cents: number) => string
 
-export function Picture({ answer, currency, spoken, onToggleItem }: { answer: Answer; currency: string; spoken: string; onToggleItem: (index: number) => void }) {
+export function Picture({ answer, currency, spoken, onToggleItem, sharing }: { answer: Answer; currency: string; spoken: string; onToggleItem: (index: number) => void; /** the controls for sharing a bill, placed under the cost bars */ sharing?: ReactNode }) {
   const m: Money = (c) => formatMoney(c, currency)
   switch (answer.kind) {
     case 'discount': return <Tiles answer={answer} m={m} spoken={spoken} />
     case 'compare': return answer.r.comparable ? <Packs answer={answer} m={m} spoken={spoken} /> : null
-    case 'total': return <Tray answer={answer} m={m} spoken={spoken} onToggleItem={onToggleItem} />
-    case 'time': return <Clock answer={answer} spoken={spoken} />
+    case 'total': return <Tray answer={answer} m={m} spoken={spoken} onToggleItem={onToggleItem} controls={sharing} />
+    case 'time': return <Wait answer={answer} spoken={spoken} />
     case 'bill': return <Calendar answer={answer} m={m} spoken={spoken} />
   }
 }
 
-// ---------- sale price: ten tiles, some torn off ----------
+// ---------- sale price: ten tiles in two fives, some torn off ----------
 
 function Tiles({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'discount' }>; m: Money; spoken: string }) {
   const { r } = answer
@@ -33,7 +34,7 @@ function Tiles({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'discoun
   return (
     <figure className="pic" role="img" aria-label={spoken}>
       <div aria-hidden="true">
-        <p className="pic-caption">Ten tiles make the full price, {m(r.price)}. The striped ones are taken off.</p>
+        <p className="pic-caption">Ten tiles, in two fives, make the full price, {m(r.price)}. The striped ones are taken off.</p>
         <div className="tiles">
           {Array.from({ length: 10 }, (_, i) => {
             const kept = Math.min(1, Math.max(0, paid - i))
@@ -95,9 +96,12 @@ function Packs({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'compare
 
 // ---------- do I have enough: the basket, and the cash to hand over ----------
 
-function Tray({ answer, m, spoken, onToggleItem }: { answer: Extract<Answer, { kind: 'total' }>; m: Money; spoken: string; onToggleItem: (index: number) => void }) {
-  const { items, lines, r, cash } = answer
-  const scale = Math.max(r.total, r.have ?? 0) || 1
+function Tray({ answer, m, spoken, onToggleItem, controls }: { answer: Extract<Answer, { kind: 'total' }>; m: Money; spoken: string; onToggleItem: (index: number) => void; controls?: ReactNode }) {
+  const { items, lines, r, cash, split } = answer
+  // With a tip, the bill is the total with the tip on top.
+  const bill = split ? split.withTip : r.total
+  const sharing = split !== undefined && split.people > 1
+  const scale = Math.max(bill, r.have ?? 0) || 1
   // Discount lines (minus amounts) are already taken off the total; only real items are drawn,
   // shrunk to fit so the bar's length is still the true total.
   const bought = items.filter((i) => i.amount > 0)
@@ -114,9 +118,17 @@ function Tray({ answer, m, spoken, onToggleItem }: { answer: Extract<Answer, { k
               {shown.map((it, i) => <span className={`chunk chunk-${i % 2}`} key={i} style={{ width: `${((it.amount * fit) / scale) * 100}%` }} />)}
               {restAmount > 0 && <span className="chunk chunk-0" style={{ width: `${((restAmount * fit) / scale) * 100}%` }} />}
               {r.tax > 0 && <span className="chunk chunk-tax" style={{ width: `${(r.tax / scale) * 100}%` }} />}
+              {split && split.tip > 0 && <span className="chunk chunk-tip" style={{ width: `${(split.tip / scale) * 100}%` }} />}
             </div>
-            <span className="lane-value">{m(r.total)}</span>
+            <span className="lane-value">{m(bill)}</span>
           </div>
+          {sharing && (
+            <div className="lane">
+              <span className="lane-name">Your part</span>
+              <div className="lane-bar"><span className="chunk chunk-0" style={{ width: `${(split.each / scale) * 100}%` }} /></div>
+              <span className="lane-value">{m(split.each)}</span>
+            </div>
+          )}
           {r.have !== undefined && (
             <div className="lane">
               <span className="lane-name">You have</span>
@@ -125,7 +137,21 @@ function Tray({ answer, m, spoken, onToggleItem }: { answer: Extract<Answer, { k
             </div>
           )}
         </div>
+        {sharing && split.people <= 12 && (
+          <div aria-hidden="true" className="shares">
+            <p className="pic-caption">The bill in {split.people} equal parts. Each person pays one.</p>
+            <div className="groups">
+              {inGroups(split.people, 3).map((group, g) => (
+                <div className="group" key={g}>
+                  {/* Counted aloud as a running total, so the parts are heard adding up to the bill. */}
+                  {group.map((i) => <span className="part" key={i} data-say={m(split.each * (i + 1))}>{m(split.each)}</span>)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
+      {controls}
       {/* The basket itself: tap a thing to set it aside and see at once whether the rest fits. */}
       <p className="pic-caption basket-hint">Tap something to put it back and see if the rest fits.</p>
       <ul className="basket">
@@ -167,78 +193,67 @@ function Pieces({ pieces, m }: { pieces: Piece[]; m: Money }) {
   )
 }
 
-// ---------- how long until: a clock face, and one circle per hour ----------
+// ---------- how long until: stops in words, and blocks of time to count ----------
+//
+// Not a clock face. Reading a clock is the difficulty adults with dyscalculia name most often,
+// so the wait is drawn as blocks in a row: the time that is yours is solid, and the time spent
+// getting there is striped. Nothing here counts down: there is no timer and no time pressure.
 
-function Clock({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; spoken: string }) {
-  const { now, target, r } = answer
+/** Indexes 0..n-1 in rows of `size`, so blocks sit in groups small enough to take in at a glance. */
+function inGroups(n: number, size: number): number[][] {
+  return Array.from({ length: Math.ceil(n / size) }, (_, g) => Array.from({ length: Math.min(size, n - g * size) }, (_, k) => g * size + k))
+}
+
+function Wait({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; spoken: string }) {
+  const { now, target, r, travel, leave } = answer
   // When the time has just gone by, draw how long ago, not the wait until it comes round again.
   const missed = r.missedBy !== undefined
-  const from = missed ? target : now
-  const to = missed ? now : target
   const span = missed ? r.missedBy! : r.minutes
-  const hours = Math.floor(span / 60)
-  const rest = span % 60
-  const circles = hours + (rest > 0 ? 1 : 0)
-
-  // The clock face shows where the hour hand is at each end, and shades the sweep between them.
-  const C = 110, R = 92
-  const angle = (mins: number) => ((mins % 720) / 720) * 360
-  const pt = (deg: number, rad: number): [number, number] => {
-    const t = ((deg - 90) * Math.PI) / 180
-    return [C + rad * Math.cos(t), C + rad * Math.sin(t)]
-  }
-  const onFace = span > 0 && span < 720
-  const a0 = angle(from)
-  const sweep = (span / 720) * 360
-  const [x0, y0] = pt(a0, R)
-  const [x1, y1] = pt(a0 + sweep, R)
-  const [hx0, hy0] = pt(a0, R - 30)
-  const [hx1, hy1] = pt(a0 + sweep, R - 30)
-  const pie = (minutes: number) => {
-    if (minutes >= 60) return <circle cx="24" cy="24" r="20" className="pie-fill" />
-    const t = (minutes / 60) * 2 * Math.PI
-    return <path d={`M24 24 L24 4 A20 20 0 ${minutes > 30 ? 1 : 0} 1 ${24 + 20 * Math.sin(t)} ${24 - 20 * Math.cos(t)} Z`} className="pie-fill" />
-  }
+  const going = missed ? 0 : Math.min(travel, span)
+  const free = span - going
+  const late = !missed && travel > span
+  // Short waits are counted in fives, longer ones in quarter hours, long ones in hours.
+  const unit = span < 60 ? 5 : span <= 180 ? 15 : 60
+  const cells = Array.from({ length: Math.ceil(span / unit) }, (_, i) => {
+    const start = i * unit
+    const end = Math.min(start + unit, span)
+    const mine = Math.max(0, Math.min(end, free) - start)
+    return { end, mine: mine / unit, going: (end - start - mine) / unit }
+  })
+  const caption = unit === 5 ? 'Each block is 5 minutes. Three blocks are a quarter of an hour.'
+    : unit === 15 ? 'Each block is 15 minutes. Four blocks are one hour.' : 'Each block is one hour.'
   return (
-    <figure className={`pic${missed ? ' pic-warn' : ''}`} role="img" aria-label={spoken}>
-      <div aria-hidden="true" className="clock-wrap">
-        {onFace && (
-          <svg viewBox="0 0 220 220" className="clock">
-            <circle cx={C} cy={C} r={R + 10} className="clock-rim" />
-            <path d={`M ${C} ${C} L ${x0} ${y0} A ${R} ${R} 0 ${sweep > 180 ? 1 : 0} 1 ${x1} ${y1} Z`} className="clock-sweep" />
-            {Array.from({ length: 12 }, (_, i) => {
-              const [tx, ty] = pt(i * 30, R - 16)
-              return <text key={i} x={tx} y={ty} className="clock-num">{i === 0 ? 12 : i}</text>
-            })}
-            <line x1={C} y1={C} x2={hx0} y2={hy0} className="hand hand-from" />
-            <line x1={C} y1={C} x2={hx1} y2={hy1} className="hand hand-to" />
-            <circle cx={C} cy={C} r="5" className="clock-pin" />
-          </svg>
-        )}
-        <div className="clock-side">
-          <ul className="clock-key">
-            <li><span className="key key-ink" />{missed ? 'It was at' : 'Now'} <strong>{formatClock(from)}</strong></li>
-            <li><span className="key key-go" />{missed ? 'Now' : r.tomorrow ? 'Tomorrow at' : 'Then'} <strong>{formatClock(to)}</strong></li>
-            {onFace && <li><span className="key key-sweep" />The shaded slice is {missed ? 'the time since' : 'your wait'}</li>}
-          </ul>
-          {circles > 0 && circles <= 6 && (
-            <>
-              <p className="pic-caption">One full circle is one hour.</p>
-              <div className="pies">
-                {Array.from({ length: circles }, (_, i) => {
-                  const minutes = i < hours ? 60 : rest
-                  return (
-                    <div className="pie" key={i} data-say={minutes === 60 ? '1 hour' : `${minutes} minutes`}>
-                      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" className="pie-face" />{pie(minutes)}</svg>
-                      <span>{minutes === 60 ? '1 hour' : `${minutes} min`}</span>
-                    </div>
-                  )
-                })}
+    <figure className={`pic${missed || late ? ' pic-warn' : ''}`} role="img" aria-label={spoken}>
+      <div aria-hidden="true">
+        <ol className="stops">
+          <li><span>{missed ? 'It was at' : 'Now'}</span><strong>{formatClock(missed ? target : now)}</strong></li>
+          {leave !== undefined && !missed && <li className="stop-go"><span>Leave by</span><strong>{formatClock(leave)}</strong></li>}
+          <li><span>{missed ? 'Now' : r.tomorrow ? 'Tomorrow at' : 'Then'}</span><strong>{formatClock(missed ? now : target)}</strong></li>
+        </ol>
+        {span > 0 && span <= 720 && (
+          <>
+            <p className="pic-caption">{caption}</p>
+            <div className="groups">
+              {inGroups(cells.length, unit === 15 ? 4 : 3).map((group, g) => (
+                <div className="group" key={g}>
+                  {group.map((i) => (
+                    <span className={`block block-${unit}`} key={i} data-say={formatDuration(cells[i].end)}>
+                      <span className="block-mine" style={{ width: `${cells[i].mine * 100}%` }} />
+                      <span className="block-going" style={{ width: `${cells[i].going * 100}%` }} />
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            {going > 0 && (
+              <div className="split split-time">
+                <div><span className="key key-go" />Before you leave<strong>{formatDuration(free)}</strong></div>
+                <div className="split-end"><span className="key key-gone" />Getting there<strong>{formatDuration(going)}</strong></div>
               </div>
-            </>
-          )}
-          {circles > 6 && <p className="pic-plain">{hours} hours is a long wait: more than {hours >= 12 ? 'half a day' : 'a quarter of a day'}.</p>}
-        </div>
+            )}
+          </>
+        )}
+        {span > 720 && <p className="pic-plain">{Math.floor(span / 60)} hours is a long wait: more than half a day.</p>}
       </div>
     </figure>
   )

@@ -376,7 +376,7 @@ class MainActivity : ComponentActivity() {
     private fun model(modeName: String, option: OnDeviceModelOption): GenerativeModel {
         val cloud = cloudModel()
         return models.getOrPut("$modeName|$cloud|$option") {
-            Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+            Firebase.ai(backend = GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true).generativeModel(
                 modelName = cloud,
                 // For the cloud model. Low temperature: this is copying figures, not writing.
                 generationConfig = generationConfig { temperature = 0f },

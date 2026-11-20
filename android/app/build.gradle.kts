@@ -1,3 +1,10 @@
+import java.util.Properties
+
+// Release signing reads android/keystore.properties, which is never committed.
+// Without that file the release build is left unsigned and the debug build is unaffected.
+val keystoreFile = rootProject.file("keystore.properties")
+val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) } }
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.serialization")
@@ -18,6 +25,25 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // The app is a thin shell; shrinking it would save little and risks the reflection the SDKs use.
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
     buildFeatures {
         // BuildConfig.DEBUG picks the App Check provider.
         buildConfig = true
@@ -30,6 +56,8 @@ android {
 }
 
 dependencies {
+    // A Google library pulls in an old Fragment that breaks Activity Result callbacks; state a current one.
+    implementation("androidx.fragment:fragment:1.8.6")
     // Firebase AI Logic, with the on-device (Gemini Nano through AICore) part.
     // The on-device artifact is not in the Firebase BoM yet, so versions are stated.
     implementation("com.google.firebase:firebase-ai:18.2.0")

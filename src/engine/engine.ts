@@ -210,6 +210,58 @@ export function total(items: LineItem[], have?: Cents, taxPercent = 0): TotalRes
   return { subtotal, tax, total: sum, have, enough: have >= sum, difference: Math.abs(have - sum) }
 }
 
+// ---------- sharing a bill ----------
+
+export interface ShareResult {
+  people: number
+  tip: Cents
+  /** the bill with the tip on top */
+  withTip: Cents
+  /** one person's part, rounded up so that together the parts always cover the bill */
+  each: Cents
+  /** what the parts add up to beyond the bill, because each part is rounded up */
+  over: Cents
+}
+
+/** The smallest amount that can be paid, in cents: 1 for dollars, 100 for yen (which has no smaller unit). */
+function payUnit(currency: string): Cents {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits === 0 ? 100 : 1
+  } catch {
+    return 1
+  }
+}
+
+/** Split an amount between people, with an optional tip (a percent of the amount) added first. */
+export function share(amount: Cents, people = 1, tipPercent = 0, currency = 'USD'): ShareResult {
+  const unit = payUnit(currency)
+  const n = clamp(Math.floor(people) || 1, 1, 99)
+  const tip = Math.round((amount * clamp(tipPercent, 0, 100)) / 100 / unit) * unit
+  const withTip = amount + tip
+  const each = Math.ceil(withTip / n / unit) * unit
+  return { people: n, tip, withTip, each, over: each * n - withTip }
+}
+
+const COUNT_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+
+/**
+ * Sharing, as people say it in a typed sentence: "for 4 of us", "split between three", "plus a 15% tip".
+ * Plain pattern matching, not the model: how a bill is shared is the person's choice, and a guess
+ * here would silently divide their bill.
+ */
+export function sharingFromText(text: string): { people?: number; tipPercent?: number } {
+  const t = text.toLowerCase()
+  const n = '(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)'
+  const who = t.match(new RegExp(`\\b${n} of us\\b`)) ?? t.match(new RegExp(`\\b(?:between|among|amongst)(?: the)? ${n}\\b(?! and)`))
+    ?? t.match(new RegExp(`\\b(?:split|shared?|divided?)(?: it)?(?: by| in| into)? ${n}(?: ways| people| of us)?\\b`))
+  const people = who ? COUNT_WORDS[who[1]] ?? Number(who[1]) : undefined
+  const tip = t.match(/\b(\d{1,2}(?:\.\d)?)\s*(?:%|percent|per cent)\s*(?:tip|gratuity|service)\b/) ?? t.match(/\b(?:tip|gratuity|service)(?: of| is| at)?\s*(\d{1,2}(?:\.\d)?)\s*(?:%|percent|per cent)/)
+  return {
+    ...(people !== undefined && people >= 2 && people <= 50 ? { people } : {}),
+    ...(tip ? { tipPercent: Number(tip[1]) } : {}),
+  }
+}
+
 /** Notes and coins in everyday use, in cents, largest first. `note` marks paper money. */
 const CASH: Record<string, { notes: number[]; coins: number[] }> = {
   USD: { notes: [10000, 5000, 2000, 1000, 500, 100], coins: [25, 10, 5, 1] },
@@ -297,6 +349,9 @@ export function cashPlan(amount: Cents, currency: string): CashPlan | null {
 export function parseClock(input: string): number | null {
   // Seconds ("10:54:30", as station clocks show) are accepted and ignored.
   // A space between hours and minutes ("6 51", as a model read a station clock) is accepted too.
+  const word = input.trim().toLowerCase().replace(/^12(?:[:.]00)?\s+/, '')
+  if (word === 'midday' || word === 'noon') return 720
+  if (word === 'midnight') return 0
   const m = input.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h ](\d{2}))?(?:[:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?$/)
   if (!m) return null
   let h = Number(m[1])
@@ -344,7 +399,7 @@ export function timeUntil(now: number, target: number): TimeResult {
 export function resolveClock(input: string, now: number): number | null {
   const direct = parseClock(input)
   if (direct === null) return null
-  const marked = /[ap]\.?m/i.test(input)
+  const marked = /[ap]\.?m|midday|noon|midnight/i.test(input)
   const hour = Math.floor(direct / 60)
   const leadingZero = /^\s*0\d/.test(input)
   if (marked || hour === 0 || hour > 12 || leadingZero) return direct
@@ -367,9 +422,25 @@ export function formatDuration(minutes: number): string {
   return `${hp} ${mp}`
 }
 
+/**
+ * How long something takes, as typed: "20", "20 min", "1 hour 30", "1h30", "1:30". Returns minutes.
+ */
+export function parseMinutes(input: string): number | null {
+  const s = input.trim().toLowerCase()
+  const plain = s.match(/^(\d{1,3})\s*(?:m|min|mins|minute|minutes)?$/)
+  if (plain) return Number(plain[1])
+  const long = s.match(/^(\d{1,2})\s*(?:h|hr|hrs|hour|hours|:)\s*(?:(\d{1,2})\s*(?:m|min|mins|minute|minutes)?)?$/)
+  if (!long) return null
+  const rest = long[2] ? Number(long[2]) : 0
+  return rest > 59 ? null : Number(long[1]) * 60 + rest
+}
+
+/** 12-hour time with am or pm, and "midday" and "midnight" by name, as plain-numbers guidance asks. */
 export function formatClock(mins: number): string {
   const h = Math.floor(mins / 60) % 24
   const m = mins % 60
+  if (m === 0 && h === 12) return 'midday'
+  if (m === 0 && h === 0) return 'midnight'
   const h12 = h % 12 === 0 ? 12 : h % 12
   return `${h12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
 }

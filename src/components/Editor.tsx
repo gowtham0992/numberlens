@@ -118,6 +118,12 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
           <Field label="Tax added at the till" hint="Percent. Leave empty if prices already include it." {...f('total.taxPercent')}>
             <input inputMode="decimal" value={t.taxPercent} onChange={(e) => setT({ taxPercent: e.target.value })} placeholder="0" />
           </Field>
+          <Field label="Shared between" hint="How many people pay. Leave empty if it is just you." {...f('total.people')}>
+            <input inputMode="numeric" value={t.people} onChange={(e) => setT({ people: e.target.value })} placeholder="1" />
+          </Field>
+          <Field label="Tip to add" hint="Percent of the bill. Leave empty for none." {...f('total.tipPercent')}>
+            <input inputMode="decimal" value={t.tipPercent} onChange={(e) => setT({ tipPercent: e.target.value })} placeholder="0" />
+          </Field>
           {currency}
         </div>
       </div>
@@ -137,6 +143,9 @@ export function Editor({ kind, draft, onChange, problems, unsure }: Props) {
         </Field>
         <Field label="Time it happens" hint="Like 3:30 pm" {...f('time.target')}>
           <input value={t.target} onChange={(e) => set({ target: e.target.value })} placeholder="3:30 pm" />
+        </Field>
+        <Field label="Getting there takes" hint="Minutes, like 20. Then you are told when to leave." {...f('time.travel')}>
+          <input inputMode="numeric" value={t.travel} onChange={(e) => set({ travel: e.target.value })} placeholder="20" />
         </Field>
         {!t.now.trim() && (
           <button type="button" className="link field-wide" onClick={() => set({ now: clockNow() })}>Use the time on this device now</button>

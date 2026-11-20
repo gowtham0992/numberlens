@@ -143,8 +143,10 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 .key-mark { width: 4px; border-radius: 0; background: var(--ink); height: 18px; vertical-align: -3px; }
 
 /* sale price: ten tiles */
-.tiles { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
-.tile { position: relative; aspect-ratio: 1 / 1.25; border-radius: var(--r-sm); background: var(--stripes); box-shadow: inset 0 0 0 1.5px #94a3b8; overflow: hidden; }
+/* two fives, with a gap between them: a short row reads at a glance, a row of ten has to be counted */
+.tiles { display: flex; gap: 6px; }
+.tile:nth-child(6) { margin-left: 12px; }
+.tile { flex: 1 1 0; position: relative; aspect-ratio: 1 / 1.25; border-radius: var(--r-sm); background: var(--stripes); box-shadow: inset 0 0 0 1.5px #94a3b8; overflow: hidden; }
 .tile-kept { position: absolute; inset: 0 auto 0 0; background: var(--go); transition: width 250ms ease-out; }
 .split { display: flex; justify-content: space-between; gap: var(--s4); margin-top: var(--s4); font-size: 17px; color: var(--ink-2); }
 .split strong { display: block; font-size: 36px; line-height: 1.1; color: var(--ink); letter-spacing: -0.02em; }
@@ -192,26 +194,34 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 .coin-lg { min-width: 76px; height: 76px; font-size: 18px; flex: none; }
 .pieces-more { font-size: 15px; color: var(--ink-3); }
 
-/* how long until: clock and hour circles */
-.clock-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s6); align-items: center; }
-.clock { width: 260px; height: 260px; }
-.clock-rim { fill: #fff; stroke: var(--ink); stroke-width: 3; }
-.clock-sweep { fill: var(--go-soft); stroke: none; }
-.clock-num { font: 700 15px var(--font); fill: var(--ink-2); stroke: none; text-anchor: middle; dominant-baseline: central; }
-.hand { stroke-width: 6; }
-.hand-from { stroke: var(--ink); }
-.hand-to { stroke: var(--go); }
-.clock-pin { fill: var(--ink); stroke: none; }
-.pic-warn .clock-sweep { fill: var(--warn-soft); }
-.pic-warn .hand-to { stroke: var(--warn); }
-.clock-key { display: grid; gap: var(--s2); font-size: 18px; color: var(--ink-2); margin-bottom: var(--s5); }
-.clock-key strong { color: var(--ink); font-size: 22px; }
-.pies { display: flex; flex-wrap: wrap; gap: var(--s4); }
-.pie { display: grid; justify-items: center; gap: 2px; font-size: 15px; color: var(--ink-2); }
-.pie svg { width: 72px; height: 72px; }
-.pie-face { fill: #fff; stroke: var(--ink-3); stroke-width: 1.5; }
-.pie-fill { fill: var(--go); stroke: none; }
-.pic-warn .pie-fill { fill: var(--warn); }
+/* how long until: the stops in words, and blocks of time to count */
+.stops { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); margin: 0 0 var(--s5); padding: 0; list-style: none; }
+.stops li { display: grid; gap: 2px; font-size: 16px; color: var(--ink-3); }
+.stops strong { font-size: 28px; line-height: 1.1; font-weight: 750; letter-spacing: -0.02em; color: var(--ink); }
+.stops .stop-go strong { color: var(--go); }
+.groups { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s4); }
+.group { display: flex; gap: 5px; }
+.block { display: flex; width: 26px; height: 64px; border-radius: var(--r-sm); background: var(--surface); box-shadow: inset 0 0 0 1.5px #94a3b8; overflow: hidden; }
+.block-15 { width: 36px; }
+.block-60 { width: 56px; }
+.block-mine { background: var(--go); }
+.block-going { background: var(--stripes); }
+.pic-warn .block-mine { background: var(--warn); }
+.groups + .split { margin-top: var(--s4); }
+.split-time strong { font-size: 22px; }
+/* one-tap choices under an answer */
+.choices { margin-top: var(--s5); display: grid; gap: var(--s2); }
+.choices-label { font-weight: 700; font-size: 16px; color: var(--ink-2); }
+.choices-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.choice { min-width: 52px; min-height: 48px; padding: 0 var(--s4); border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; font-weight: 700; font-size: 17px; cursor: pointer; }
+.choice:hover { border-color: var(--ink-3); }
+.choice[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.choices + .choices { margin-top: var(--s4); }
+.choices + .basket-hint { margin-top: var(--s5); }
+/* a bill shared: one block per person */
+.shares { margin-top: var(--s5); }
+.part { display: grid; place-items: center; min-width: 88px; height: 64px; padding: 0 var(--s3); border-radius: var(--r-sm); background: var(--ink); color: #fff; font-weight: 750; font-size: 17px; }
+.chunk-tip { background: var(--stripes); box-shadow: inset 0 0 0 1.5px #94a3b8; }
 
 /* a bill to pay: calendar and thermometer */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 560px; }
@@ -314,12 +324,12 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 /* The picture builds once when a new answer arrives: pieces settle in, left to right, in under 0.6 s.
    Digits are never animated: a number appears whole and stays still. */
 @keyframes settle { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
-.tile, .pack, .note, .coin, .pie, .cal-day, .yard-icon, .item { animation: settle 300ms ease-out both; }
-.tile:nth-child(2), .pack:nth-child(2), .pieces > :nth-child(2), .pie:nth-child(2), .basket li:nth-child(2) .item { animation-delay: 45ms; }
-.tile:nth-child(3), .pack:nth-child(3), .pieces > :nth-child(3), .pie:nth-child(3), .basket li:nth-child(3) .item { animation-delay: 90ms; }
-.tile:nth-child(4), .pack:nth-child(4), .pieces > :nth-child(4), .pie:nth-child(4), .basket li:nth-child(4) .item { animation-delay: 135ms; }
-.tile:nth-child(5), .pack:nth-child(5), .pieces > :nth-child(5), .pie:nth-child(5), .basket li:nth-child(5) .item { animation-delay: 180ms; }
-.tile:nth-child(6), .pack:nth-child(6), .pieces > :nth-child(6), .pie:nth-child(6), .basket li:nth-child(6) .item { animation-delay: 225ms; }
+.tile, .pack, .note, .coin, .block, .part, .cal-day, .yard-icon, .item { animation: settle 300ms ease-out both; }
+.tile:nth-child(2), .pack:nth-child(2), .pieces > :nth-child(2), .basket li:nth-child(2) .item { animation-delay: 45ms; }
+.tile:nth-child(3), .pack:nth-child(3), .pieces > :nth-child(3), .basket li:nth-child(3) .item { animation-delay: 90ms; }
+.tile:nth-child(4), .pack:nth-child(4), .pieces > :nth-child(4), .basket li:nth-child(4) .item { animation-delay: 135ms; }
+.tile:nth-child(5), .pack:nth-child(5), .pieces > :nth-child(5), .basket li:nth-child(5) .item { animation-delay: 180ms; }
+.tile:nth-child(6), .pack:nth-child(6), .pieces > :nth-child(6), .basket li:nth-child(6) .item { animation-delay: 225ms; }
 .tile:nth-child(7), .pieces > :nth-child(7) { animation-delay: 270ms; }
 .tile:nth-child(8), .pieces > :nth-child(8) { animation-delay: 315ms; }
 .tile:nth-child(9), .pieces > :nth-child(9) { animation-delay: 360ms; }
@@ -331,7 +341,7 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 /* Count with me: one ring travels over the pieces. Nothing else moves. */
 [data-say] { position: relative; }
 .beat-on { outline: 4px solid var(--warn); outline-offset: 3px; border-radius: var(--r-sm); z-index: 1; }
-.coin.beat-on, .pie.beat-on { border-radius: 999px; }
+.coin.beat-on { border-radius: 999px; }
 
 /* The basket you can change by touch */
 .basket-hint { margin-top: var(--s4); }
@@ -424,7 +434,6 @@ button.item:hover { background: var(--go-soft); }
   .work { grid-template-columns: 1fr; gap: var(--s3); }
   .stage { padding: var(--s5); min-height: 0; }
   .work-solo .check { max-width: none; }
-  .clock-wrap { grid-template-columns: 1fr; gap: var(--s4); }
 }
 @media (max-width: 560px) {
   .app { padding: var(--s2) var(--s4) var(--s5); }
@@ -442,13 +451,15 @@ button.item:hover { background: var(--go-soft); }
   .pic { margin-top: var(--s5); }
   .tiles { gap: 4px; }
   .split strong { font-size: 28px; }
+  .split-time strong { font-size: 19px; }
+  .stops { gap: var(--s3) var(--s4); }
+  .stops strong { font-size: 22px; }
   .shelves { grid-template-columns: 1fr; }
   .lane { grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--s2); }
   .lane-bar { height: 44px; }
   .lane-value { font-size: 22px; }
   .wallet { grid-template-columns: 1fr; gap: var(--s4); }
   .note { min-width: 76px; height: 44px; font-size: 17px; }
-  .clock { width: 210px; height: 210px; }
   .cal { gap: 4px; }
   .cal-day { min-height: 48px; padding: 3px 4px; }
   .cal-day i { font-size: 10px; }

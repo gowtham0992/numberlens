@@ -11,7 +11,7 @@ import { Picture, Yardstick } from './components/Pictures'
 import { formatMoney, parseMoney, type Anchor, type Ymd } from './engine/engine'
 import { addBill, daysLeft, loadBills, removeBill, sameBill, sortBills, whenWords, type SavedBill } from './lib/bills'
 import {
-  applyReading, emptyDraft, EXAMPLES, loadAnchors, saveAnchors, tell, type Draft, type Kind,
+  applyReading, applySharing, emptyDraft, EXAMPLES, loadAnchors, saveAnchors, tell, type Draft, type Kind,
 } from './lib/draft'
 
 // Bills come first: private paperwork read at a computer is where on-device reading runs today.
@@ -113,7 +113,7 @@ export default function App() {
     setPhotoBig(false)
   }
 
-  function finishRead(result: ReadResult, from: 'photo' | 'text') {
+  function finishRead(result: ReadResult, from: 'photo' | 'text', typed = '') {
     setStarted(true)
     if (!result.reading) {
       setRead({
@@ -126,7 +126,9 @@ export default function App() {
     }
     const r = result.reading
     const adding = addToBasket && kind === 'total' && r.kind === 'total'
-    const next = applyReading(draft, r, adding)
+    let next = applyReading(draft, r, adding)
+    // "for 4 of us", "plus a 15% tip": how a typed bill is shared is picked out by plain code, not the model.
+    if (r.kind === 'total' && typed) next = applySharing(next, typed)
     if (next.currency !== draft.currency) { setAnchors(loadAnchors(next.currency)); setAnchorText({}) }
     setDraft(next)
     setKind(r.kind)
@@ -185,7 +187,7 @@ export default function App() {
     setUnsure(new Set())
     setRead({ s: 'reading', what: keepOnDevice ? 'Reading your text on this device' : 'Reading your text' })
     try {
-      finishRead(await readText(pasted, { keepOnDevice, deviceReady }), 'text')
+      finishRead(await readText(pasted, { keepOnDevice, deviceReady }), 'text', pasted)
     } catch (e) {
       setRead({
         s: 'failed',
@@ -472,7 +474,23 @@ export default function App() {
                   <p className="detail">{told.detail}</p>
                   {told.notes.map((n, i) => <p key={i} className={`fact fact-${n.tone}`}>{n.tone === 'warn' && <b>Check: </b>}{n.text}</p>)}
                 </div>
-                <Picture key={buildKey} answer={told.answer} currency={draft.currency} spoken={spoken} onToggleItem={toggleItem} />
+                {/* One-tap choices change the answer without anyone having to type a number. */}
+                <Picture key={buildKey} answer={told.answer} currency={draft.currency} spoken={spoken} onToggleItem={toggleItem}
+                  sharing={told.answer.kind === 'total' && told.answer.items.length > 0 && (
+                    <>
+                      <Choices label="People sharing the bill" value={draft.total.people}
+                        options={[['', 'Just me'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']]}
+                        onPick={(people) => setDraft({ ...draft, total: { ...draft.total, people } })} />
+                      <Choices label="Tip to add" value={draft.total.tipPercent}
+                        options={[['', 'No tip'], ['10', '10%'], ['15', '15%'], ['20', '20%']]}
+                        onPick={(tipPercent) => setDraft({ ...draft, total: { ...draft.total, tipPercent } })} />
+                    </>
+                  )} />
+                {told.answer.kind === 'time' && told.answer.r.missedBy === undefined && (
+                  <Choices label="Minutes it takes me to get there" value={draft.time.travel}
+                    options={[['', 'Not needed'], ['5', '5'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30'], ['45', '45']]}
+                    onPick={(travel) => setDraft({ ...draft, time: { ...draft.time, travel } })} />
+                )}
                 {told.anchor && told.anchorAmount !== undefined && (
                   <Yardstick match={told.anchor} amount={formatMoney(told.anchorAmount, draft.currency)} onEdit={() => setDialog('yard')} />
                 )}
@@ -667,6 +685,20 @@ function Modal({ open, onClose, title, alert, wide, children }: { open: boolean;
  * Where the numbers came from, drawn as two places with one lit. The hybrid split, made visible.
  * Numbers typed by hand light neither: no model read anything.
  */
+/** A row of one-tap choices. The one in use is pressed; a typed value that matches none leaves all unpressed. */
+function Choices({ label, value, options, onPick }: { label: string; value: string; options: [value: string, text: string][]; onPick: (value: string) => void }) {
+  return (
+    <div className="choices" role="group" aria-label={label}>
+      <span className="choices-label">{label}</span>
+      <div className="choices-row">
+        {options.map(([v, text]) => (
+          <button type="button" key={v} className="choice" aria-pressed={value.trim() === v} onClick={() => onPick(v)}>{text}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Meter({ source, sentBytes }: { source: Source | 'hand'; sentBytes: number | null }) {
   const phone = isNative()
   const text = source === 'device' ? `Read on this ${phone ? 'phone' : 'device'}. Nothing was uploaded.`
