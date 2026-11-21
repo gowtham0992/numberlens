@@ -38,6 +38,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Signed with the same key as the release when that key is present, so one build can be installed
+            // over the other on a test phone without wiping what the app has saved.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
         release {
             // Not shrunk yet. R8 would cut this build well below its 15 MB, but a shrunk build has to be proven
             // on a real phone first (the Firebase and AICore libraries are reached by reflection), and it has not been.

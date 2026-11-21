@@ -2,7 +2,7 @@
 
 **See what the numbers mean.** NumberLens is a private number translator for people with dyscalculia. Show it a bill, a bank letter, a receipt or a price, and it turns the numbers into a picture you can count: days on a calendar, notes and coins, tiles, blocks of time.
 
-Live demo: https://numberlens-aid.web.app
+Live demo: https://numberlens-aid.web.app · Android app: [download the APK](https://github.com/gowtham0992/numberlens/releases)
 
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with the Firebase AI Logic hybrid inference SDK.
 
@@ -60,7 +60,7 @@ The build with the native Compose screens was checked on the Pixel on 21 Novembe
 
 Two things that run found were fixed. The phone's model turned "due 3 December" into "2024-03-03"; the app flagged the date rather than use it, and for typed text the date is now taken from the sentence by plain code. And a photo with nothing readable in it used to leave the previous answer on screen above the new photo; a new photo now starts from an empty answer.
 
-**Not yet tested on Android:** the release build and Play Integrity on a real phone, a cold start in airplane mode, and the model download on a phone that does not already have it. A screen reader, large text, and a camera in use by another app have not been exercised.
+**Not yet tested on Android:** a cold start in airplane mode, and the model download on a phone that does not already have it. A screen reader, large text, and a camera in use by another app have not been exercised.
 
 ## How it differs from asking a chatbot or a search engine
 
@@ -196,7 +196,7 @@ cd android && ./gradlew :app:assembleDebug
 
 The first command builds the shared interface into the app's assets; the second builds the app. In a debug build App Check uses the debug provider: the token it prints in Logcat has to be registered under App Check in the Firebase console.
 
-A release build (`./gradlew :app:assembleRelease`) is signed with the key named in `android/keystore.properties`, which is not in the repository, and uses Play Integrity for App Check. The debug App Check provider is compiled into debug builds only. The app is not on Google Play, so the project's App Check settings accept an app that Play does not recognise, as the Firebase guide describes for apps distributed outside Play. **Status:** on an emulator the release build opens and shows the interface, but its cloud read was rejected by App Check, most likely because Play Integrity cannot vouch for an emulator. It has not yet been tried on a real phone, so no release file is published yet.
+A release build (`./gradlew :app:assembleRelease`) is signed with the key named in `android/keystore.properties`, which is not in the repository, and uses Play Integrity for App Check. The debug App Check provider is compiled into debug builds only. The app is not on Google Play, so the project's App Check settings accept an app that Play does not recognise, as the Firebase guide describes for apps distributed outside Play. **Status:** the signed release build was run on a real Pixel 11 Pro on 21 November. A bill typed in was read on-device (`ONLY_ON_DEVICE`), and with the switch off another was read in the cloud (`PREFER_IN_CLOUD`), which means App Check accepted the build through Play Integrity with replay protection enforced. That build is the download on the [releases page](https://github.com/gowtham0992/numberlens/releases). On an emulator the cloud read is refused, because Play Integrity cannot vouch for an emulator.
 
 On-device reading needs desktop Chrome with the built-in Gemini Nano model available. Without it, text falls back to the cloud and photos ask for consent first. Open `http://localhost:5173/?eval` to run the evaluation.
 

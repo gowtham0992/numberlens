@@ -48,9 +48,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -188,6 +190,19 @@ class Actions(
 fun NumberLensApp(state: UiState, showAnswer: Boolean, web: WebView, actions: Actions) {
     // What is typed on the home screen is kept here, above it, so it survives a visit to an answer and back.
     var typed by rememberSaveable { mutableStateOf("") }
+    // Once a typed sentence has been read and answered, the box is emptied for the next one. It is kept
+    // if the read fails, so the sentence can be corrected, and kept through a visit to another screen.
+    var sent by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf(false) }
+    LaunchedEffect(sent, state.reading, state.failed) {
+        if (!sent) return@LaunchedEffect
+        if (state.reading != null) reading = true
+        else if (reading) {
+            if (state.failed == null) typed = ""
+            sent = false
+            reading = false
+        }
+    }
     MaterialTheme(colorScheme = Colors, typography = Type) {
         Box(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(Modifier.fillMaxSize()) {
@@ -206,7 +221,7 @@ fun NumberLensApp(state: UiState, showAnswer: Boolean, web: WebView, actions: Ac
                 Surface(Modifier.fillMaxSize(), color = Paper) {
                     // On a tablet or an unfolded phone the home screen keeps a readable width, in the middle.
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        Home(state, actions, typed, { typed = it }, Modifier.widthIn(max = 600.dp))
+                        Home(state, actions, typed, { typed = it }, { sent = true; actions.readText(it) }, Modifier.widthIn(max = 600.dp))
                     }
                 }
             }
@@ -232,7 +247,7 @@ private fun AnswerBar(state: UiState, shown: Boolean, actions: Actions) {
 }
 
 @Composable
-private fun Home(state: UiState, actions: Actions, typed: String, onTyped: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun Home(state: UiState, actions: Actions, typed: String, onTyped: (String) -> Unit, onRead: (String) -> Unit, modifier: Modifier = Modifier) {
     // With large text, two example cards side by side break words apart: they go one to a row instead.
     val largeText = LocalDensity.current.fontScale >= 1.5f
     Column(
@@ -273,7 +288,7 @@ private fun Home(state: UiState, actions: Actions, typed: String, onTyped: (Stri
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(WarnSoft).padding(14.dp))
         }
 
-        TypeIt(typed, onTyped, enabled = state.loaded && state.reading == null, onRead = actions.readText)
+        TypeIt(typed, onTyped, enabled = state.loaded && state.reading == null, onRead = onRead)
         Privacy(state, actions)
 
         if (state.bills.isNotEmpty()) {
