@@ -1,5 +1,5 @@
 import {
-  bestAnchor, cashPlan, compare, daysBetween, discount, discountTo, formatClock, formatDate, formatDuration, formatMoney,
+  bestAnchor, cashPlan, compare, dateFromText, daysBetween, discount, discountTo, formatClock, formatDate, formatDuration, formatMoney,
   parseClock, parseCount, parseDate, parseMinutes, parseMoney, resolveClock, share, shareWords, sharingFromText, timeUntil, total, trimNumber,
   type Anchor, type AnchorMatch, type CashPlan, type CompareResult, type DiscountResult, type ShareResult, type TimeResult,
   type TotalResult, type Ymd,
@@ -154,6 +154,17 @@ export function applySharing(d: Draft, typed: string): Draft {
       tipPercent: tipSaid ? String(said.tipPercent) : d.total.tipPercent,
     },
   }
+}
+
+/**
+ * For a bill read from a typed sentence: when the sentence states exactly one date, that date is the
+ * due date, whatever the model made of it. Returns the draft, and whether the date was set this way.
+ */
+export function applyTypedDate(d: Draft, typed: string, today: Ymd): { draft: Draft; set: boolean } {
+  const date = dateFromText(typed, today)
+  if (!date) return { draft: d, set: false }
+  const due = `${date.y}-${String(date.m).padStart(2, '0')}-${String(date.d).padStart(2, '0')}`
+  return { draft: { ...d, bill: { ...d.bill, due } }, set: true }
 }
 
 // ---------- the answer ----------

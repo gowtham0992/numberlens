@@ -11,7 +11,7 @@ import { Picture, Yardstick } from './components/Pictures'
 import { formatMoney, parseMoney, type Anchor, type Ymd } from './engine/engine'
 import { addBill, daysLeft, loadBills, removeBill, sameBill, sortBills, whenWords, type SavedBill } from './lib/bills'
 import {
-  applyReading, applySharing, emptyDraft, EXAMPLES, loadAnchors, saveAnchors, tell, type Draft, type Kind,
+  applyReading, applySharing, applyTypedDate, emptyDraft, EXAMPLES, loadAnchors, saveAnchors, tell, type Draft, type Kind,
 } from './lib/draft'
 
 // Bills come first: private paperwork read at a computer is where on-device reading runs today.
@@ -143,10 +143,13 @@ export default function App() {
     let next = applyReading(draft, r, adding)
     // "for 4 of us", "plus a 15% tip": how a typed bill is shared is picked out by plain code, not the model.
     if (r.kind === 'total' && typed) next = applySharing(next, typed)
+    // A date written in a typed sentence is taken from the sentence by plain code, not from the model.
+    const dated = r.kind === 'bill' && typed ? applyTypedDate(next, typed, today()) : null
+    if (dated?.set) next = dated.draft
     if (next.currency !== draft.currency) { setAnchors(loadAnchors(next.currency)); setAnchorText({}) }
     setDraft(next)
     setKind(r.kind)
-    setUnsure(new Set(r.unsure))
+    setUnsure(new Set(dated?.set ? r.unsure.filter((k) => k !== 'bill.due') : r.unsure))
     setReadSource(result.source)
     setSentBytes(result.source === 'cloud' && from === 'photo' ? lastPhotoBytes.current : null)
     setBuildKey((k) => k + 1)
@@ -174,6 +177,9 @@ export default function App() {
     if (seq !== readSeq.current) return
     setPhotoUrl(URL.createObjectURL(photo))
     setStarted(true)
+    // A new photo starts from nothing: the last answer must not sit above a photo it did not come from,
+    // while this one is being read or if nothing can be read from it. (Adding to a basket keeps the basket.)
+    if (!(addToBasket && kind === 'total')) setDraft(emptyDraft(draft.currency))
     lastPhotoBytes.current = photo.size
     setRead({ s: 'reading', what: keepOnDevice ? 'Reading the photo on this device' : 'Reading the photo' })
     try {

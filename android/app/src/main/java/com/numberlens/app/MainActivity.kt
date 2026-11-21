@@ -624,7 +624,8 @@ class MainActivity : ComponentActivity() {
                     }
                     val onDevice = source == InferenceSource.ON_DEVICE
                     Log.i(TAG, "read mode=$modeName image=${bitmap != null} served=${if (onDevice) "device" else "cloud"} chars=${text.length}")
-                    if (BuildConfig.DEBUG && bitmap != null) {
+                    // Debug builds only: the raw answer goes to Logcat, so a read that went wrong on a phone can be examined.
+                    if (BuildConfig.DEBUG) {
                         Log.i(TAG, "RAW|${debugPhotoName ?: "live"}|${if (onDevice) "device" else "cloud"}|${text.replace('\n', ' ')}")
                         debugPhotoName = null
                     }

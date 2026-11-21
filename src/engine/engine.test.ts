@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bestAnchor, cashPlan, compare, daysBetween, discount, formatDuration, friendlyCount, normaliseUnit,
+  bestAnchor, cashPlan, compare, dateFromText, daysBetween, discount, formatDuration, friendlyCount, normaliseUnit,
   formatClock, parseClock, parseDate, parseMinutes, parseMoney, resolveClock, share, shareWords, sharingFromText, timeUntil, total, type Anchor,
 } from './engine'
 import { toReading } from './interpret'
-import { applyReading, applySharing, emptyDraft, tell } from '../lib/draft'
+import { applyReading, applySharing, applyTypedDate, emptyDraft, tell } from '../lib/draft'
 
 const TODAY = { y: 2026, m: 11, d: 16 }
 
@@ -518,6 +518,22 @@ describe('tell: the answer in words', () => {
     expect(told.detail).toBe('$97.29 shared between 4 people.')
     // A sentence that says nothing about sharing leaves the read exactly as it was.
     expect(applySharing(read, 'Dinner 84.60 and a tip of 15 dollars')).toBe(read)
+  })
+  it.each([
+    ['Electricity bill 84.20 dollars due 3 December', { y: 2026, m: 12, d: 3 }],
+    ['Gas bill $61.30 due by Dec 5th, 2026', { y: 2026, m: 12, d: 5 }],
+    ['pay 40 on the 3rd of January', { y: 2027, m: 1, d: 3 }],
+    ['rent 900 due 2026-12-01', { y: 2026, m: 12, d: 1 }],
+    ['water bill 30.50 due 25/12/2026', { y: 2026, m: 12, d: 25 }],
+  ])('takes the date from "%s"', (text, want) => expect(dateFromText(text, TODAY)).toEqual(want))
+  it.each(['Gas bill 61.30', 'bill dated 1 Nov, due 28 Nov', 'due in 3 days', 'march to the shop for 3 apples', 'water bill 30.50 due 03/04/2026'])(
+    'does not guess a date from "%s"', (text) => expect(dateFromText(text, TODAY)).toBeNull())
+  it('uses the date in the sentence when a model reshaped it (read on a Pixel: "3 December" came back as 2024-03-03)', () => {
+    const r = toReading(JSON.stringify({ kind: 'bill', currency: 'USD', label: 'Electricity bill', amountDue: '84.20', dueDate: '2024-03-03' }), TODAY)!
+    expect(r.unsure).toContain('bill.due')
+    const fixed = applyTypedDate(applyReading(emptyDraft(), r), 'Electricity bill 84.20 dollars due 3 December', TODAY)
+    expect(fixed.set).toBe(true)
+    expect(tell('bill', fixed.draft, anchors, TODAY).told!.headline).toBe('Pay $84.20 in 17 days')
   })
   it('answers a shared restaurant bill with each person’s part, and judges "enough" against that part', () => {
     const d = emptyDraft()

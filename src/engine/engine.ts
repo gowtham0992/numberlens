@@ -529,6 +529,25 @@ export function formatDate(d: Ymd): string {
     .format(new Date(Date.UTC(d.y, d.m - 1, d.d)))
 }
 
+/**
+ * The one date written in a typed sentence: "due 3 December", "by Dec 3rd, 2026", "on 03/12/2026".
+ * Plain pattern matching. A small model asked for a date tends to reshape it, and once turned
+ * "3 December" into "2024-03-03"; the sentence itself is the better witness. Returns null when the
+ * sentence holds no date, or more than one (then it is not clear which is the due date).
+ */
+export function dateFromText(text: string, today: Ymd): Ymd | null {
+  const month = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?'
+  const patterns = [
+    `\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b`,
+    `\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}\\b`,
+    `\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}(?:,?\\s+\\d{4})?`,
+    `\\b${month}\\s+\\d{1,2}(?:st|nd|rd|th)?\\b(?:,?\\s+\\d{4})?`,
+  ]
+  const found = [...text.toLowerCase().matchAll(new RegExp(patterns.join('|'), 'g'))].map((m) => m[0])
+  if (found.length !== 1) return null
+  return parseDate(found[0].replace(/\bof\s+/, '').replace(/\./g, (dot, i: number, all: string) => (/\d/.test(all[i - 1] ?? '') ? dot : '')), today)
+}
+
 // ---------- anchors: turning an amount into something familiar ----------
 
 export interface AnchorMatch {
