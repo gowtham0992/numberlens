@@ -25,13 +25,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
@@ -54,6 +55,7 @@ import com.google.firebase.initialize
 import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
 import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.util.Locale
@@ -89,6 +91,19 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
+
+    /** What the shared code last asked the native screens to show. */
+    private var ui by mutableStateOf(UiState())
+
+    /** True once the person has asked for something that ends in an answer; Back from the answer clears it. */
+    private var wantAnswer by mutableStateOf(false)
+
+    /** A tap on a native screen, passed to the shared code. */
+    private fun command(name: String, arg: String = "") {
+        web.evaluateJavascript("window.__numberlens && window.__numberlens.command && window.__numberlens.command(${JSONObject.quote(name)}, ${JSONObject.quote(arg)})", null)
+    }
+
+    private fun openCameraScreen() = takePhoto.launch(Intent(this, CaptureActivity::class.java))
     private var fileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingCamera: PermissionRequest? = null
 
@@ -197,8 +212,13 @@ class MainActivity : ComponentActivity() {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
             webViewClient = object : WebViewClient() {
+                // Only the app's own bundled files are ever loaded. Inside the app the page makes no network
+                // requests of its own (Firebase runs in Kotlin), so anything else is refused outright: no outside
+                // page or frame can load here and reach the bridge.
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    if (request.url.scheme == "https" && request.url.host == APP_HOST) assets.shouldInterceptRequest(request.url) else null
+                    if (request.url.scheme == "https" && request.url.host == APP_HOST) assets.shouldInterceptRequest(request.url)
+                    else if (request.url.scheme == "data" || request.url.scheme == "blob") null
+                    else WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
                 // The bridge below is only ever exposed to our own pages: anything else opens in the browser instead.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -250,25 +270,38 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(Bridge(), "NumberLensAndroid")
         }
 
-        // Android draws apps edge to edge. Keep the interface clear of the status bar,
-        // the gesture bar and the keyboard by padding a frame around it.
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F7F3EA"))
-            addView(web)
+        // The app's own screens are Compose (Screens.kt). The shared page sits inside them, on the answer screen only.
+        setContent {
+            NumberLensApp(
+                state = ui,
+                // The answer screen shows once there is something on it: an answer, or a question the page is asking.
+                showAnswer = wantAnswer && (ui.started || ui.overlay),
+                web = web,
+                actions = Actions(
+                    camera = { wantAnswer = true; openCameraScreen() },
+                    readText = { wantAnswer = true; command("readText", it) },
+                    example = { wantAnswer = true; command("example", it) },
+                    openBill = { wantAnswer = true; command("openBill", it) },
+                    paidBill = { command("paidBill", it) },
+                    keepOnDevice = { command("keepOnDevice", it.toString()) },
+                    download = { command("download") },
+                    how = { wantAnswer = true; command("how") },
+                    home = { wantAnswer = false },
+                ),
+            )
         }
-        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            WindowInsetsCompat.CONSUMED
-        }
-        setContentView(frame)
 
-        // Back closes whatever is open in the interface first (a dialog, the camera, counting aloud).
-        // Only when nothing is open does it leave the app.
+        // Back closes whatever is open in the interface first (a dialog, counting aloud), then returns
+        // from an answer to the home screen. Only from home does it leave the app.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 web.evaluateJavascript("(window.__numberlens && window.__numberlens.back) ? window.__numberlens.back() : false") { handled ->
-                    if (handled != "true") moveTaskToBack(true)
+                    when {
+                        handled == "true" -> Unit
+                        // From an answer, Back goes to the home screen; from home it leaves the app.
+                        wantAnswer && (ui.started || ui.overlay) -> wantAnswer = false
+                        else -> moveTaskToBack(true)
+                    }
                 }
             }
         })
@@ -320,6 +353,7 @@ class MainActivity : ComponentActivity() {
      * Turning it upright and shrinking it happen here, off the screen's thread.
      */
     private fun deliverPhoto(afterwards: () -> Unit = {}, open: () -> InputStream?) {
+        wantAnswer = true
         lifecycleScope.launch {
             val jpeg = withContext(Dispatchers.IO) { runCatching { shrinkToJpeg(open = open) }.getOrNull() }
             if (jpeg == null) {
@@ -445,7 +479,14 @@ class MainActivity : ComponentActivity() {
         /** Open the native camera screen. The photo, if one is taken or chosen, arrives through sharedPhoto. */
         @JavascriptInterface
         fun openCamera() {
-            runOnUiThread { takePhoto.launch(Intent(this@MainActivity, CaptureActivity::class.java)) }
+            runOnUiThread { openCameraScreen() }
+        }
+
+        /** The shared code says what the native screens should show now. */
+        @JavascriptInterface
+        fun state(json: String) {
+            val next = runCatching { UiState.parse(json) }.getOrNull() ?: return
+            runOnUiThread { ui = next }
         }
 
         @JavascriptInterface

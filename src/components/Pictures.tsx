@@ -353,8 +353,8 @@ function Thermometer({ amount, usual, m }: { amount: number; usual: number; m: M
 const ICONS: Record<string, string> = {
   // a cup
   drink: 'M10 14h20v10a10 10 0 01-20 0zM30 16h3a4 4 0 010 8h-3M14 8c0-2 2-2 2-4M20 8c0-2 2-2 2-4M26 8c0-2 2-2 2-4',
-  // a clock: an hour of work
-  hour: 'M20 6a14 14 0 100 28 14 14 0 000-28zM20 12v8l6 4',
+  // a work bag: an hour of work. Not a clock face, which many of the people this is for find hard to read.
+  hour: 'M7 14h26v18H7zM15 14v-4h10v4M7 22h26',
   // a shopping bag
   shop: 'M9 14h22l-2 20H11zM15 14v-3a5 5 0 0110 0v3',
 }

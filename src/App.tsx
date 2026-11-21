@@ -4,7 +4,7 @@ import {
   DeviceModelMissing, deviceModelStatus, downloadDeviceModel, preparePhoto, ReadProblem, type DeviceStatus, type Source,
 } from './ai/models'
 import { NeedsConsent, readPhoto, readPhotoInCloud, readText, today, type ReadResult } from './ai/read'
-import { isNative, nativeOpenCamera, nativeSpeak, nativeStopSpeaking, onBackButton, onNativePhotoFailed, onSharedPhoto } from './ai/native'
+import { isNative, nativeOpenCamera, nativeSpeak, nativeState, nativeStopSpeaking, onBackButton, onNativeCommand, onNativePhotoFailed, onSharedPhoto } from './ai/native'
 import { NO_MODEL_JOBS, ROUTES } from './ai/routes'
 import { Editor } from './components/Editor'
 import { Picture, Yardstick } from './components/Pictures'
@@ -52,7 +52,7 @@ export default function App() {
   const [keepOnDevice, setKeepOnDevice] = useState(false)
   const [download, setDownload] = useState<number | null>(null)
   const [downloadError, setDownloadError] = useState(false)
-  const [pasted, setPasted] = useState('')
+  const [typed, setPasted] = useState('')
   const [addToBasket, setAddToBasket] = useState(false)
   const [checkOpen, setCheckOpen] = useState(false)
   const [dialog, setDialog] = useState<'how' | 'yard' | 'camera' | null>(null)
@@ -188,7 +188,8 @@ export default function App() {
     }
   }
 
-  async function onPaste() {
+  async function onPaste(given?: string) {
+    const pasted = given ?? typed
     if (!pasted.trim()) return
     clearPhoto()
     setUnsure(new Set())
@@ -367,6 +368,35 @@ export default function App() {
     void statusKnown.promise.then(() => new Promise((r) => setTimeout(r, 60))).then(() => photoHandler.current(photo)).catch((e) => console.error('shared photo failed', e))
   }), [statusKnown])
 
+  // The Android app draws its own home screen, saved-bills list and top bar. Their taps arrive here as
+  // commands, and what they need to show is sent back whenever it changes. The sums and the pictures stay shared.
+  const commandHandler = useRef<(name: string, arg: string) => void>(() => undefined)
+  useEffect(() => {
+    commandHandler.current = (name, arg) => {
+      if (name === 'example') startWith(arg as Kind)
+      else if (name === 'readText') { setPasted(arg); void onPaste(arg) }
+      else if (name === 'openBill') { const b = bills.find((x) => x.id === arg); if (b) openBill(b) }
+      else if (name === 'paidBill') setBills(removeBill(bills, arg))
+      else if (name === 'keepOnDevice') setKeepOnDevice(arg === 'true')
+      else if (name === 'download') void onDownload()
+      else if (name === 'how') setDialog('how')
+    }
+  })
+  useEffect(() => onNativeCommand((name, arg) => commandHandler.current(name, arg)), [])
+  const overlay = dialog !== null || read.s === 'consent' || photoBig
+  const nativeView = useMemo(() => !isNative() ? '' : JSON.stringify({
+    started, keepOnDevice: keepOnDevice && device === 'available', deviceReady: device === 'available', device, download, downloadError,
+    configured: firebaseConfigured, overlay,
+    reading: read.s === 'reading' ? read.what : null,
+    failed: read.s === 'failed' ? read.message : null,
+    examples: EXAMPLES.map((x) => ({ kind: x.kind, title: x.title, hint: x.hint })),
+    bills: sortBills(bills, today()).map((b) => {
+      const days = daysLeft(b, today())
+      return { id: b.id, label: b.label || 'Bill', amount: formatMoney(parseMoney(b.amount) ?? 0, b.currency), when: whenWords(days), days }
+    }),
+  }), [started, keepOnDevice, device, download, downloadError, overlay, read, bills])
+  useEffect(() => { if (nativeView) nativeState(JSON.parse(nativeView)) }, [nativeView])
+
   useEffect(() => onNativePhotoFailed(() => setRead({ s: 'failed', message: 'That photo could not be opened. Try taking it again.' })), [])
 
   // Android's Back button closes whatever is open here first. Kotlin leaves the app only when this returns false.
@@ -392,7 +422,7 @@ export default function App() {
   const checkTitle = photoUrl ? 'Check the numbers against your photo' : 'Check or change the numbers'
 
   return (
-    <div className="app">
+    <div className={`app${isNative() ? ' app-native' : ''}`}>
       <header className="bar">
         <a className="mark" href="/" aria-label="NumberLens home">
           <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="14" cy="14" r="9" /><path d="M21 21l7 7" /><path d="M10 16h8M10 12h5" /></svg>
@@ -425,10 +455,10 @@ export default function App() {
           )}
           <div className="say">
             <label htmlFor="say" className="sr-only">Or type what you see</label>
-            <input id="say" value={pasted} onChange={(e) => setPasted(e.target.value)}
+            <input id="say" value={typed} onChange={(e) => setPasted(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void onPaste()}
               placeholder="or type it: Gas bill $61.30 due 5 December" disabled={!canRead} />
-            <button type="button" className="btn" disabled={!canRead || !pasted.trim()} onClick={() => void onPaste()}>Read</button>
+            <button type="button" className="btn" disabled={!canRead || !typed.trim()} onClick={() => void onPaste()}>Read</button>
           </div>
           <p className="privacy">
             {keepOnDevice && deviceReady

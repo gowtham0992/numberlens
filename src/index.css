@@ -479,3 +479,13 @@ button.item:hover { background: var(--go-soft); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- inside the Android app ----------
+   The app draws its own home screen, top bar, camera and saved-bills list. Here the shared page shows
+   only what it is for: the status of a read, the five questions, the answer and its picture. */
+.app-native .bar,
+.app-native .capture > .btn,
+.app-native .capture .say,
+.app-native .capture .privacy,
+.app-native .start { display: none; }
+.app-native .capture:not(:has(.status)) { display: none; }

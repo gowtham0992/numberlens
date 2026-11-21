@@ -34,6 +34,8 @@ interface AndroidHost {
   speak(id: string, text: string, rate: number): void
   openCamera(): void
   stopSpeaking(): void
+  /** What the native screens need to draw themselves: sent whenever it changes. */
+  state?(json: string): void
 }
 
 interface Pending {
@@ -55,6 +57,8 @@ declare global {
       photoFailed(): void
       /** Android's Back button: true when the interface closed something itself */
       back(): boolean
+      /** A tap on one of the app's native screens: "read this text", "open that bill", and so on. */
+      command(name: string, arg?: string): void
     }
   }
 }
@@ -95,6 +99,9 @@ if (typeof window !== 'undefined') {
     photoFailed() {
       onPhotoFailed?.()
     },
+    command(name, arg) {
+      onCommand?.(name, arg ?? '')
+    },
     progress(id, fraction) {
       pending.get(id)?.progress?.(fraction)
     },
@@ -130,6 +137,18 @@ function call<T>(start: (h: AndroidHost, id: string) => void, options: { progres
 }
 
 let onBack: (() => boolean) | null = null
+let onCommand: ((name: string, arg: string) => void) | null = null
+
+/** The Android app's own screens (home, saved bills, the top bar) act on the shared code through these commands. */
+export function onNativeCommand(handler: (name: string, arg: string) => void): () => void {
+  onCommand = handler
+  return () => { if (onCommand === handler) onCommand = null }
+}
+
+/** Tell the Android app what to draw on its own screens. A no-op in a browser. */
+export function nativeState(state: object): void {
+  host()?.state?.(JSON.stringify(state))
+}
 let onPhotoFailed: (() => void) | null = null
 
 /** What to do when a photo from the native camera or picker could not be opened. */
