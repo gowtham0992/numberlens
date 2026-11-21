@@ -56,7 +56,9 @@ The native camera screen was tried on the Pixel with two online order pages on a
 
 The current build was checked on the Pixel on 21 November: one more pass of all 26 test photos read on-device with the same per-photo results as the table below, and two typed sentences were read on-device and answered with a shared bill ("$21.15 each" for four) and a time to leave ("Leave by 1:10 am").
 
-**Not yet tested on Android:** the native Compose screens on a real phone (they were exercised on the emulator: home, an example, a typed sentence read in the cloud, a saved bill, the camera and the cloud-consent question), the release build and Play Integrity on a real phone, a cold start in airplane mode, and the model download on a phone that does not already have it. A camera in use by another app has not been exercised.
+The build with the native Compose screens ran on the Pixel on 21 November: the home screen opened with "Keep it on this phone" switched on by itself, and 22 of the 26 test photos were read on-device through it, with the same result for each as in the table below, before the phone was unplugged. The other four photos, a sentence typed into the native field and the camera opened from the native home screen were not reached.
+
+**Not yet tested on Android:** the rest of the native screens on a real phone (the saved-bills list, the top bar, a typed read; these were exercised on the emulator), the release build and Play Integrity on a real phone, a cold start in airplane mode, and the model download on a phone that does not already have it. A camera in use by another app has not been exercised.
 
 ## How it differs from asking a chatbot or a search engine
 
