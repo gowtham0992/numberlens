@@ -1,5 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark, drawn on a 64 grid and placed inside the middle two thirds of the icon, which every icon shape keeps. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M49,49m-17,0a17,17 0,1 1,34 0a17,17 0,1 1,-34 0" android:strokeColor="#1D4ED8" android:strokeWidth="6" android:fillColor="#00000000" />
-    <path android:pathData="M62,62L76,76" android:strokeColor="#1D4ED8" android:strokeWidth="6" android:strokeLineCap="round" />
-    <path android:pathData="M41,53H57M41,45H51" android:strokeColor="#1D4ED8" android:strokeWidth="6" android:strokeLineCap="round" />
+    <group android:translateX="25.74" android:translateY="25.74" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:pathData="M28,28m-18,0a18,18 0,1 1,36 0a18,18 0,1 1,-36 0" android:strokeColor="#FF16181D" android:strokeWidth="6" android:fillColor="#00000000" />
+        <path android:pathData="M42.5,42.5L55.5,55.5" android:strokeColor="#FF16181D" android:strokeWidth="7.5" android:strokeLineCap="round" />
+        <path android:pathData="M21,19h4a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-4a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" android:fillColor="#FF16181D" />
+        <path android:pathData="M31,19h4a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-4a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" android:fillColor="#FF1D4ED8" />
+        <path android:pathData="M21,29h4a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-4a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" android:fillColor="#FF16181D" />
+        <path android:pathData="M31,29h4a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-4a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" android:fillColor="#FF16181D" />
+    </group>
 </vector>

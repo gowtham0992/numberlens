@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="NumberLens: see what the numbers mean" width="420"></p>
+
 # NumberLens
 
 **See what the numbers mean.** NumberLens is a private number translator for people with dyscalculia. Show it a bill, a bank letter, a receipt or a price, and it turns the numbers into a picture you can count: days on a calendar, notes and coins, tiles, blocks of time.

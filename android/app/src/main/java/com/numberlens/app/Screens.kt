@@ -255,7 +255,9 @@ private fun Home(state: UiState, actions: Actions, typed: String, onTyped: (Stri
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("NumberLens", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, modifier = Modifier.weight(1f))
+            Icon(painterResource(R.drawable.ic_mark), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("NumberLens", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Ink, modifier = Modifier.weight(1f))
             // Nothing can be asked of the shared code until it has loaded.
             TextButton(onClick = actions.how, enabled = state.loaded) { Text("How it works", color = Go, fontWeight = FontWeight.SemiBold) }
         }

@@ -456,7 +456,15 @@ export default function App() {
     <div className={`app${isNative() ? ' app-native' : ''}`}>
       <header className="bar">
         <a className="mark" href="/" aria-label="NumberLens home">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="14" cy="14" r="9" /><path d="M21 21l7 7" /><path d="M10 16h8M10 12h5" /></svg>
+          {/* The mark: a lens with four tiles you can count, one of them in the app's blue. */}
+          <svg viewBox="0 0 64 64" aria-hidden="true" className="mark-logo">
+            <circle cx="28" cy="28" r="18" className="mark-ring" />
+            <path d="M42.5 42.5L55.5 55.5" className="mark-handle" />
+            <rect x="19" y="19" width="8" height="8" rx="2" className="mark-tile" />
+            <rect x="29" y="19" width="8" height="8" rx="2" className="mark-tile mark-tile-go" />
+            <rect x="19" y="29" width="8" height="8" rx="2" className="mark-tile" />
+            <rect x="29" y="29" width="8" height="8" rx="2" className="mark-tile" />
+          </svg>
           <span className="mark-name">NumberLens</span>
         </a>
         <div className="bar-end">
