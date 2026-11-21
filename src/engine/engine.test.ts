@@ -397,6 +397,11 @@ describe('tell: the answer in words', () => {
     expect(told.answer).toMatchObject({ kind: 'time', travel: 25 })
     expect((told.answer as { leave?: number }).leave).toBeUndefined()
   })
+  it('starts the sentence with a capital when the name read was lower case', () => {
+    const d = emptyDraft()
+    d.time = { label: 'bus', now: '12:12 am', target: '1:30 am', travel: '20' }
+    expect(tell('time', d, anchors, TODAY).told!.detail).toBe('That is in 58 minutes. Bus is at 1:30 am, and getting there takes you 20 minutes.')
+  })
   it('says leave now when there is no time to spare, and works across midnight', () => {
     const d = emptyDraft()
     d.time = { label: '', now: '3:00 pm', target: '3:30 pm', travel: '30' }

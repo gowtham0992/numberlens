@@ -54,7 +54,9 @@ Android matters for more than the platform count. A phone is where receipts and 
 
 The native camera screen was tried on the Pixel with two online order pages on a laptop screen, read on-device. The first answer was wrong (the model took an offered add-on for something bought). The second order was first declined: the model missed the product price and read only the discount and fees. The app now falls back to the order's own printed total in that case and flags the list; on a re-read of the same photo it answered $16.39, which is right, with the list flagged for checking. Online order pages, with offers and discounts mixed in, are clearly harder than paper receipts. One more pass of all 26 test photos through the current photo code gave the same per-photo results as the table below.
 
-**Not yet tested on Android:** the "leave by" answer, bill sharing and the release build on a real phone (the debug build's cloud read, with replay protection enforced, was checked on the emulator), the model download on a phone that does not already have it, and Play Integrity on a real device.
+The current build was checked on the Pixel on 21 November: one more pass of all 26 test photos read on-device with the same per-photo results as the table below, and two typed sentences were read on-device and answered with a shared bill ("$21.15 each" for four) and a time to leave ("Leave by 1:10 am").
+
+**Not yet tested on Android:** the release build and Play Integrity on a real phone, a cold start in airplane mode, and the model download on a phone that does not already have it. The camera screen's handling of a refused permission was checked on the emulator only; a camera in use by another app has not been exercised.
 
 ## How it differs from asking a chatbot or a search engine
 

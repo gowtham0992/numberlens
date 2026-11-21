@@ -415,7 +415,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
       }
     }
     if (travel > 0) {
-      const goes = `${what || 'It'} is at ${formatClock(target)}${nextDay}, and getting there takes you ${formatDuration(travel)}.`
+      const goes = `${capital(what) || 'It'} is at ${formatClock(target)}${nextDay}, and getting there takes you ${formatDuration(travel)}.`
       if (free < 0) {
         return {
           problems,
@@ -436,7 +436,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
       told: {
         answer, notes, tone: 'ok',
         headline: r.minutes === 0 ? 'It is now' : formatDuration(r.minutes),
-        detail: `${what ? `${what}: ` : ''}from ${formatClock(now)} now until ${formatClock(target)}${nextDay}.`,
+        detail: `${what ? `${capital(what)}: ` : ''}from ${formatClock(now)} now until ${formatClock(target)}${nextDay}.`,
       },
     }
   }
