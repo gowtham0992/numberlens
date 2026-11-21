@@ -82,7 +82,14 @@ export default function App() {
   const deviceReady = device === 'available'
   const outcome = useMemo(() => tell(kind, draft, anchors, today()), [kind, draft, anchors])
   const told = outcome.told
-  const spoken = told ? [told.headline, told.detail, ...told.notes.map((n) => n.text)].join(' ') : ''
+  // What is read aloud and given to screen readers. The cash to hand over is part of the answer, so it is said too.
+  const cashWords = (() => {
+    const a = told?.answer
+    if (a?.kind !== 'total' || !a.cash) return ''
+    const list = (pieces: { value: number }[]) => pieces.map((p) => formatMoney(p.value, draft.currency)).join(', ')
+    return `One way to pay in cash: hand over ${list(a.cash.give)}. ${a.cash.back.length ? `You should get back about ${formatMoney(a.cash.backTotal, draft.currency)}.` : 'That is the exact amount.'}`
+  })()
+  const spoken = told ? [told.headline, told.detail, ...told.notes.map((n) => n.text), cashWords].filter(Boolean).join(' ') : ''
 
   /** Which flagged fields the person has now changed by hand: those no longer need the "please check" mark. */
   function touched(prev: Draft, next: Draft): string[] {
@@ -409,10 +416,13 @@ export default function App() {
             ref={fileInput} type="file" accept="image/*" capture="environment" hidden
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void onPhoto(f); e.target.value = '' }}
           />
-          <button type="button" className="btn btn-primary" disabled={!canRead} onClick={openCamera}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-            Show it a bill, receipt or tag
-          </button>
+          {/* On the opening screen the one camera button is the large one below; a second one here would compete with it. */}
+          {started && (
+            <button type="button" className="btn btn-primary" disabled={!canRead} onClick={openCamera}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+              Show it a bill, receipt or tag
+            </button>
+          )}
           <div className="say">
             <label htmlFor="say" className="sr-only">Or type what you see</label>
             <input id="say" value={pasted} onChange={(e) => setPasted(e.target.value)}
@@ -442,12 +452,15 @@ export default function App() {
           {read.s === 'failed' && <p className="status status-warn" role="alert">{read.message}</p>}
         </section>
 
-        <div className="modes" role="tablist" aria-label="What do you want to know?" onKeyDown={onTabKey}>
-          {KINDS.map((k) => (
-            <button type="button" key={k.id} id={`tab-${k.id}`} role="tab" aria-selected={kind === k.id} aria-controls="stage"
-              tabIndex={kind === k.id ? 0 : -1} className="mode" onClick={() => pickKind(k.id)}>{k.label}</button>
-          ))}
-        </div>
+        {/* The five questions appear once there is an answer to switch between. Before that, the examples below do that job. */}
+        {started && (
+          <div className="modes" role="tablist" aria-label="What do you want to know?" onKeyDown={onTabKey}>
+            {KINDS.map((k) => (
+              <button type="button" key={k.id} id={`tab-${k.id}`} role="tab" aria-selected={kind === k.id} aria-controls="stage"
+                tabIndex={kind === k.id ? 0 : -1} className="mode" onClick={() => pickKind(k.id)}>{k.label}</button>
+            ))}
+          </div>
+        )}
 
         <div className={`work${checkShown ? '' : ' work-solo'}`}>
           <section id="stage" role="tabpanel" aria-labelledby={`tab-${kind}`} className={`stage${told?.tone === 'warn' ? ' stage-warn' : ''}`} ref={stageRef}>
@@ -479,7 +492,7 @@ export default function App() {
                   sharing={told.answer.kind === 'total' && told.answer.items.length > 0 && (
                     <>
                       <Choices label="People sharing the bill" value={draft.total.people}
-                        options={[['', 'Just me'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']]}
+                        options={[['', 'Just me'], ['2', '2 people'], ['3', '3 people'], ['4', '4 people'], ['5', '5 people'], ['6', '6 people']]}
                         onPick={(people) => setDraft({ ...draft, total: { ...draft.total, people } })} />
                       <Choices label="Tip to add" value={draft.total.tipPercent}
                         options={[['', 'No tip'], ['10', '10%'], ['15', '15%'], ['20', '20%']]}
@@ -487,8 +500,8 @@ export default function App() {
                     </>
                   )} />
                 {told.answer.kind === 'time' && told.answer.r.missedBy === undefined && (
-                  <Choices label="Minutes it takes me to get there" value={draft.time.travel}
-                    options={[['', 'Not needed'], ['5', '5'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30'], ['45', '45']]}
+                  <Choices label="How long it takes me to get there" value={draft.time.travel}
+                    options={[['', 'Not needed'], ['5', '5 min'], ['10', '10 min'], ['15', '15 min'], ['20', '20 min'], ['30', '30 min'], ['45', '45 min']]}
                     onPick={(travel) => setDraft({ ...draft, time: { ...draft.time, travel } })} />
                 )}
                 {told.anchor && told.anchorAmount !== undefined && (

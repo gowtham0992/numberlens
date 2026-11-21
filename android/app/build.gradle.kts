@@ -63,7 +63,8 @@ dependencies {
     implementation("com.google.firebase:firebase-ai:18.2.0")
     implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
     // App Check is required by Firebase AI Logic: debug provider while developing, Play Integrity in release.
-    implementation("com.google.firebase:firebase-appcheck-debug:20.1.0")
+    // Debug builds only: a release must not contain a provider that accepts a hand-registered token.
+    debugImplementation("com.google.firebase:firebase-appcheck-debug:20.1.0")
     implementation("com.google.firebase:firebase-appcheck-playintegrity:20.1.0")
 
     // Structured output on both paths: the schema is generated from Reading.kt.

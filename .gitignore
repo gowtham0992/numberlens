@@ -36,3 +36,6 @@ android/app/src/main/assets/
 # Release signing: never commit these
 android/keystore.properties
 android/*.keystore
+*.jks
+*.p12
+*.keystore

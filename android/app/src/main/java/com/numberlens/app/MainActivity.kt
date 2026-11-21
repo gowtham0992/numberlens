@@ -3,6 +3,7 @@ package com.numberlens.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -49,8 +50,6 @@ import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.appcheck.appCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.initialize
 import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
@@ -152,10 +151,8 @@ class MainActivity : ComponentActivity() {
 
         // App Check must be in place before any Firebase AI Logic call.
         Firebase.initialize(context = this)
-        Firebase.appCheck.installAppCheckProviderFactory(
-            if (BuildConfig.DEBUG) DebugAppCheckProviderFactory.getInstance()
-            else PlayIntegrityAppCheckProviderFactory.getInstance()
-        )
+        // The debug provider exists only in debug builds (see src/debug and src/release), so it cannot ship in a release.
+        Firebase.appCheck.installAppCheckProviderFactory(appCheckProviderFactory())
 
         // Remote Config: the same two keys as the web app, so the cloud model and the
         // cloud-photo kill switch can be changed for both platforms without a release.
@@ -304,6 +301,9 @@ class MainActivity : ComponentActivity() {
         val debugName = if (BuildConfig.DEBUG) intent?.getStringExtra("debugPhoto") else null
         val shared = intent?.takeIf { it.action == Intent.ACTION_SEND && it.type?.startsWith("image/") == true }
             ?.let { @Suppress("DEPRECATION") it.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }
+            // Any app can send this intent. Only a photo handed over through another app's content provider is opened:
+            // a file path, or an address inside this app's own storage, would be read with this app's own access.
+            ?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.startsWith(packageName) != true }
         if (debugName == null && shared == null) return
         intent?.removeExtra("debugPhoto")
         intent?.action = null // deliver once

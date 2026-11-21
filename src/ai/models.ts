@@ -229,9 +229,11 @@ async function generate(mode: InferenceMode, image: boolean, parts: Array<string
     return generateNative(mode, parts)
   }
   // Guard for firebase-js-sdk#10635: ONLY_ON_DEVICE can silently go to the
-  // cloud when the browser has no LanguageModel. For a privacy route that
-  // would be a broken promise, so we refuse before the SDK is even called.
-  if (mode === InferenceMode.ONLY_ON_DEVICE && !deviceModelPresent()) throw new DeviceModelMissing()
+  // cloud when the browser cannot serve the request itself. For a privacy route
+  // that would be a broken promise, so we refuse before the SDK is even called.
+  // The browser having the API is not enough: the model has to be downloaded and
+  // ready, or the private text could be on the network before we see the answer.
+  if (mode === InferenceMode.ONLY_ON_DEVICE && (await deviceModelStatus()) !== 'available') throw new DeviceModelMissing()
   // Only the cloud path reads Remote Config (the model name). An on-device read must not wait on the network.
   if (mode !== InferenceMode.ONLY_ON_DEVICE) await whenRemoteReady()
 

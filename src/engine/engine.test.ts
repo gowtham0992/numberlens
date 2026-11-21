@@ -421,10 +421,10 @@ describe('tell: the answer in words', () => {
     // "midday" must never be taken for midnight because midnight happens to be nearer.
     expect(resolveClock('midday', 23 * 60 + 50)).toBe(720)
   })
-  it.each([['20', 20], ['20 min', 20], ['1 hour 30', 90], ['1h30', 90], ['1:15', 75], ['2 hours', 120]])('reads "%s" as %i minutes', (text, minutes) => {
+  it.each([['20', 20], ['20 min', 20], ['1 hour 30', 90], ['1h30', 90], ['1:15', 75], ['2 hours', 120], ['1.5 hours', 90], ['1 hour and 5 minutes', 65]])('reads "%s" as %i minutes', (text, minutes) => {
     expect(parseMinutes(text)).toBe(minutes)
   })
-  it.each(['', 'soon', '1:75', '-5'])('does not guess a travel time from "%s"', (text) => expect(parseMinutes(text)).toBeNull())
+  it.each(['', 'soon', '1:75', '-5', '1:', '1:5'])('does not guess a travel time from "%s"', (text) => expect(parseMinutes(text)).toBeNull())
   it('shares a bill so the parts always cover it', () => {
     expect(share(10000, 3)).toEqual({ people: 3, tip: 0, withTip: 10000, each: 3334, over: 2 })
     expect(share(8000, 4, 15)).toEqual({ people: 4, tip: 1200, withTip: 9200, each: 2300, over: 0 })
@@ -439,7 +439,52 @@ describe('tell: the answer in words', () => {
     ['Milk 1.89, bread 2.50, I have a 10', {}],
     ['which is cheaper between 2 and 3 litres', {}],
     ['lunch 20 with 18% service', { tipPercent: 18 }],
+    ['4 of us ordered 2 pizzas', { people: 4 }],
+    ['dinner 60 split 3 ways', { people: 3 }],
+    ['Dinner $80, split 50/50', { people: 2 }],
+    // A number is only a head count when the words say so. Each of these once divided the bill.
+    ['Dinner $80, split 2 pizzas', {}],
+    ['we shared 3 plates, 45 total', {}],
+    ['bus fare 3.50 between 2 stops', {}],
+    ['table 6, bill 90', {}],
+    ['family meal feeds 4 people 30', {}],
+    // A discount is not a tip, and a car service is not a service charge.
+    ['oil service 20% off', {}],
+    ['20% off for 4 items', {}],
+    ['tip 5 dollars', {}],
+    ['service charge 12.50', {}],
+    ['service charge of 12.5%', { tipPercent: 12.5 }],
   ])('picks out how "%s" is shared', (text, want) => expect(sharingFromText(text)).toEqual(want))
+  it.each(['Tri-tip steak', 'Car service', 'Room service', 'Tip-Ex', 'Q-tips'])('keeps "%s" on the bill when a tip is given as a percent', (label) => {
+    const read = applyReading(emptyDraft(), { kind: 'total', items: [{ label, amount: '28' }, { label: 'Salad', amount: '12' }], unsure: [] })
+    expect(applySharing(read, `${label} 28, salad 12, 15% tip`).total.items.map((i) => i.label)).toEqual([label, 'Salad'])
+  })
+  it.each(['Tip', '15% tip', 'Tip (15%)', 'Gratuity', 'Service charge'])('drops a line that is only the tip ("%s")', (label) => {
+    const read = applyReading(emptyDraft(), { kind: 'total', items: [{ label: 'Dinner', amount: '80' }, { label, amount: '15' }], unsure: [] })
+    expect(applySharing(read, 'Dinner 80 plus 15% tip').total.items.map((i) => i.label)).toEqual(['Dinner'])
+  })
+  it('rounds tax to a whole yen, so a shared bill adds up to what it says', () => {
+    const d = emptyDraft('JPY')
+    d.total = { items: [{ label: 'Ramen', amount: '105' }], have: '', taxPercent: '10', printedTotal: '', people: '2', tipPercent: '' }
+    const told = tell('total', d, anchors, TODAY).told!
+    expect(told.answer).toMatchObject({ kind: 'total', r: { tax: 1100, total: 11600 }, split: { each: 5800, over: 0 } })
+    expect(told.notes.map((n) => n.text).join(' ')).not.toContain('more than the bill')
+  })
+  it('starts a sentence with a capital even when it starts with a time, and does not push midnight a day on', () => {
+    const d = emptyDraft()
+    d.time = { label: '', now: '12:05 am', target: 'midnight', travel: '' }
+    expect(tell('time', d, anchors, TODAY).told!.detail).toMatch(/^Midnight has already passed\./)
+    d.time = { label: '', now: '11:50 pm', target: 'midnight', travel: '5' }
+    expect(tell('time', d, anchors, TODAY).told!.detail).toBe('That is in 5 minutes. It is at midnight tonight, and getting there takes you 5 minutes.')
+    expect(parseClock('12noon')).toBe(720)
+  })
+  it('does not show a placeholder the model wrote in place of a name, or a currency code that does not exist', () => {
+    const reading = (o: object) => toReading(JSON.stringify(o), TODAY)
+    const r = reading({ kind: 'total', currency: 'ZZQ', items: [{ label: '[No items listed]', amount: '12.00' }] })
+    expect(r).toMatchObject({ kind: 'total', items: [{ label: 'Item', amount: '12' }] })
+    expect(r?.currency).toBeUndefined()
+    expect(reading({ kind: 'total', currency: 'BYN', items: [{ label: 'Bread', amount: '2' }] })?.currency).toBe('BYN')
+  })
   it('works the tip out by code when a sentence gives it as a percent, dropping the line a model made of it', () => {
     // Read in the cloud from "Dinner 84.60 dollars for 4 of us plus 15% tip": the model listed "Tip 15.00".
     const read = applyReading(emptyDraft(), { kind: 'total', items: [{ label: 'Dinner', amount: '84.60' }, { label: 'Tip', amount: '15' }], printedTotal: '99.60', unsure: [] })

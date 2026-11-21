@@ -25,13 +25,13 @@ On an Android phone with Gemini Nano, and in desktop Chrome, the photo or text i
 
 No one with dyscalculia has tried NumberLens yet (see [Limits](#limits)). Until someone has, the design leans on what people with dyscalculia have written about their days, and on published guidance. Three things in the app changed because of it.
 
-- **There is no clock face.** In the first-hand accounts we read, and in the British Dyslexia Association's list of adult difficulties, reading a clock and judging how long something takes come up more than anything to do with money. The first version drew the wait as a clock with two hands. It now gives the time to leave in words ("Leave by 3:10 pm"), with the wait as blocks to count: fives, quarter hours or hours. Nothing counts down.
+- **There is no clock face.** In the first-hand accounts we read, and in the British Dyslexia Association's list of adult difficulties, reading an analogue clock and judging how long something takes are among the everyday difficulties that come up most often, alongside money. The first version drew the wait as a clock with two hands. It now gives the time to leave in words ("Leave by 3:10 pm"), with the wait as blocks to count: fives, quarter hours or hours. Nothing counts down.
 - **Nothing has to be typed to get an answer.** Government guidance for dyscalculia says not to make people remember or retype numbers. Minutes to get there, people sharing a bill and the tip are one-tap choices, and a photo fills in the rest.
-- **Pictures come in small groups.** Adults with dyscalculia take in about three things at a glance rather than four ([Gliksman and Henik, 2019](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6634361/)). The ten price tiles sit in two fives, and blocks of time and shares of a bill in threes and fours.
+- **Pictures come in small groups.** Adults with dyscalculia take in about three things at a glance rather than four ([Gliksman and Henik, 2019](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6634361/)). Blocks of five minutes and shares of a bill sit in threes (four people as two and two). Two groupings are larger than that on purpose, because they match something familiar: quarter hours sit in fours, one group to the hour, and the ten price tiles sit in two fives.
 
-The wording follows the same sources: 12-hour times with am and pm, "midday" and "midnight" by name, "6 hours 30 minutes" not "6.5 hrs", and every picture with a sentence beside it ([NHS service manual](https://service-manual.nhs.uk/content/numbers-measurements-dates-time), [DWP and HMRC dyscalculia poster](https://github.com/abbott567/dyscalculia-poster), [W3C cognitive accessibility guidance](https://w3c.github.io/coga/content-usable/)).
+The wording is adapted from the same sources: 12-hour times with am and pm, "midday" and "midnight" by name, "6 hours 30 minutes" not "6.5 hrs", and every picture with a sentence beside it ([NHS service manual](https://service-manual.nhs.uk/content/numbers-measurements-dates-time), [DWP and HMRC dyscalculia poster](https://github.com/abbott567/dyscalculia-poster), [W3C cognitive accessibility guidance](https://w3c.github.io/coga/content-usable/)).
 
-Two cautions. The evidence for countable pictures is from adults with low numeracy in general ([Galesic and others, 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2775772)), not from people with dyscalculia, and we found no trial of any aid like this in adults with dyscalculia. Estimates of how common dyscalculia is range from 3 to 7 in every 100 people ([Haberstroh and Schulte-Körne, 2019](https://pubmed.ncbi.nlm.nih.gov/30905334/)).
+Two cautions. The evidence for countable pictures is from adults with low numeracy in general ([a 2009 study of icon arrays for medical risks](https://pmc.ncbi.nlm.nih.gov/articles/PMC2775772), not prices or time), not from people with dyscalculia, and we found no trial of any aid like this in adults with dyscalculia. Estimates of how common dyscalculia is range from 3 to 7 in every 100 people ([Haberstroh and Schulte-Körne, 2019](https://pubmed.ncbi.nlm.nih.gov/30905334/)).
 
 ## Two platforms, one set of sums
 
@@ -69,7 +69,7 @@ Whether that difference matters in daily life has not been tested with people wh
 
 - **Count with me.** One button steps a ring across the picture, piece by piece, saying each one aloud: the running price across the tiles, each note and coin, each day until a bill is due. The numbers on screen never move or flicker; only the ring travels.
 - **Put something back.** In "Do I have enough", tap any item to set it aside and see at once whether the rest fits, and what to hand over.
-- **Share a bill.** Tap how many people are paying and a tip, or type "dinner came to $84.60 for 4 of us". The answer is your part, drawn as one block per person, and "do I have enough" is then about your part. Each part is rounded up so the bill is always covered. The split is picked out and worked out by code, not by the model.
+- **Share a bill.** Tap how many people are paying and a tip, or type "dinner came to $84.60 for 4 of us". The answer is your part, drawn as one block per person with yours marked, and "do I have enough" is then about your part. A number only counts as people when the words say so: "split 2 pizzas" and "split 50/50" do not divide the bill by 2 pizzas or by 50. Each part is rounded up so the bill is always covered. The split is picked out and worked out by code, not by the model.
 - **Know when to leave.** Tap how many minutes it takes you to get there, and "how long until" becomes "Leave by 3:10 pm", with the time that is yours solid and the time spent getting there striped.
 - **See where it was read.** Every answer shows two places, this device and the cloud, with one lit, and says in words whether anything was sent.
 - **Point the camera.** On Android this is the app's own camera screen (CameraX): a frame to fill, one large shutter that freezes the picture the moment you tap, and a way to pick a photo instead. On the web it is a live viewfinder in a dialog.
@@ -85,7 +85,7 @@ Whether that difference matters in daily life has not been tested with people wh
    - a sale price is ten tiles, with the ones taken off shown striped;
    - "which is cheaper" builds the same amount from each pack, side by side, with what each costs;
    - "do I have enough" shows the basket against your money, then the notes and coins to hand over and the change to expect;
-   - a wait is a clock face with the slice shaded, plus one circle per hour;
+   - a wait is the time to leave in words, plus blocks of time to count;
    - a bill is a calendar from today to the due day, and a bar against what you usually pay.
 
    Amounts are also compared to the person's own yardsticks ("$28 is about 2 hours of your work").
@@ -101,7 +101,7 @@ One switch, **Keep it on this device**, decides the trade. It is on by default w
 |---|---|---|---|
 | The switch is on | Read a photo or text | `ONLY_ON_DEVICE` | A bill, a payslip or a bank message is private. It is read on the device and never uploaded, and it works with no signal. If the device cannot do the read, the app says so and nothing leaves. |
 | The switch is off, on a device with a built-in model | Read a photo or text | `PREFER_IN_CLOUD` | The person said this one is not private, so it takes the faster, more accurate path (about 2 to 3 seconds against 7, and better scores, in the tests below). With no signal it is still read on the device. |
-| The device has no built-in model (phones, older computers) | Read a photo | `ONLY_IN_CLOUD`, after a per-photo yes | The app asks before each photo is sent instead of sending it silently. Remote Config can switch this route off. |
+| The device has no built-in model (phone browsers, older phones and computers) | Read a photo | `ONLY_IN_CLOUD`, after a per-photo yes | The app asks before each photo is sent instead of sending it silently. Remote Config can switch this route off. |
 | The device has no built-in model yet | Read typed text | `PREFER_ON_DEVICE` | If the model finishes downloading while the app is open, the next read stays on the device with no change for the person. |
 | Always | The sums, and the words of the answer | No model | See "What we tried and removed". |
 
@@ -111,7 +111,7 @@ Every answer says where its numbers were read: this device, the cloud, or typed 
 
 ### Privacy guard
 
-`ONLY_ON_DEVICE` is a promise, so the app enforces it twice in [`src/ai/models.ts`](src/ai/models.ts): it refuses to call the SDK when the browser has no `LanguageModel`, and it discards any response whose `inferenceSource` is not `ON_DEVICE`. This guards against [firebase-js-sdk#10635](https://github.com/firebase/firebase-js-sdk/issues/10635), where `ONLY_ON_DEVICE` can reach the cloud on browsers without a built-in model.
+`ONLY_ON_DEVICE` is a promise, so the app enforces it twice in [`src/ai/models.ts`](src/ai/models.ts): it refuses to call the SDK unless the browser reports the on-device model as available (having the API is not enough: a model still downloading could let the request reach the network), and it discards any response whose `inferenceSource` is not `ON_DEVICE`. This guards against [firebase-js-sdk#10635](https://github.com/firebase/firebase-js-sdk/issues/10635), where `ONLY_ON_DEVICE` can reach the cloud on browsers without a built-in model.
 
 ### Photos
 
@@ -139,7 +139,7 @@ The evaluation page (`?eval` on the web app) runs the same cases, plus 16 typed 
 
 ## What we tried and removed
 
-An earlier version asked the model to rephrase the answer in one friendly sentence, with a filter that rejected any sentence containing a number the engine had not produced. On-device, the model wrote that *saving $30* was "about a week's worth of groceries" when the engine's answer was that the *$90 price* was. Every number was real, so the filter passed it, but it was attached to the wrong thing. For someone who cannot sanity-check a figure, that is the worst kind of error. The feature was removed, and every sentence is now built by code.
+An earlier version asked the model to rephrase the answer in one friendly sentence, with a filter that rejected any sentence containing a number the engine had not produced. On-device, the model wrote that *saving $30* was "about a week's worth of groceries" when the engine's answer was that the *$90 price* was. Every number was real, so the filter passed it, but it was attached to the wrong thing. For someone who cannot sanity-check a figure, that is the worst kind of error. The feature was removed. Every number is now worked out by code and every sentence is assembled by code. The only words that come from the model are names (an item, a shop) and the currency code; they are checked, shown as read, and can be edited.
 
 The wait until a departure was first drawn as a clock face with two hands and a shaded slice. Reading a clock is the difficulty adults with dyscalculia describe most often, so the picture meant to help was the one thing many of them could not read. It was replaced with the time to leave in words and blocks to count.
 
@@ -155,7 +155,7 @@ The limit of that test: the computer itself was still online, so it shows the ap
 
 ## Firebase products used
 
-- **Firebase AI Logic** (`firebase/ai`): hybrid inference with Gemini Nano in Chrome and a Gemini cloud model, four inference modes each chosen for a stated reason, and schema-constrained output on the web and Android paths (the same fields; on Android the schema is generated from `Reading.kt`).
+- **Firebase AI Logic** (`firebase/ai`): hybrid inference with Gemini Nano in Chrome and a Gemini cloud model, four inference modes each chosen for a stated reason, and schema-constrained output on both platforms (the same fields; on Android the schema is generated from `Reading.kt`, and only an on-device-only read may retry without the schema if the phone's model rejects it; the shared code checks every field either way).
 - **App Check**: enforced for Firebase AI Logic, with **replay protection** also enforced: both apps ask for limited-use tokens (`useLimitedUseAppCheckTokens`), so each cloud request carries a token that can be spent once. reCAPTCHA Enterprise on the web, Play Integrity in the Android release build, a debug token in development. Started at page load so the token is ready before the first read.
 - **Remote Config**: `cloud_model` changes the cloud model without a release, and `cloud_photo_enabled` is a kill switch for the consented cloud photo route. Both keys are read on the web and, through the Android SDK, in the Android app.
 - **Hosting**: the live demo.
@@ -190,7 +190,7 @@ cd android && ./gradlew :app:assembleDebug
 
 The first command builds the shared interface into the app's assets; the second builds the app. In a debug build App Check uses the debug provider: the token it prints in Logcat has to be registered under App Check in the Firebase console.
 
-A release build (`./gradlew :app:assembleRelease`) is signed with the key named in `android/keystore.properties`, which is not in the repository, and uses Play Integrity for App Check. The app is not on Google Play, so the project's App Check settings accept an app that Play does not recognise, as the Firebase guide describes for apps distributed outside Play. **Status:** on an emulator the release build opens and shows the interface, but its cloud read was rejected by App Check, most likely because Play Integrity cannot vouch for an emulator. It has not yet been tried on a real phone, so no release file is published yet.
+A release build (`./gradlew :app:assembleRelease`) is signed with the key named in `android/keystore.properties`, which is not in the repository, and uses Play Integrity for App Check. The debug App Check provider is compiled into debug builds only. The app is not on Google Play, so the project's App Check settings accept an app that Play does not recognise, as the Firebase guide describes for apps distributed outside Play. **Status:** on an emulator the release build opens and shows the interface, but its cloud read was rejected by App Check, most likely because Play Integrity cannot vouch for an emulator. It has not yet been tried on a real phone, so no release file is published yet.
 
 On-device reading needs desktop Chrome with the built-in Gemini Nano model available. Without it, text falls back to the cloud and photos ask for consent first. Open `http://localhost:5173/?eval` to run the evaluation.
 

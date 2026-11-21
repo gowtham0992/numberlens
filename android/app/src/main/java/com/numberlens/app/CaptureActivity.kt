@@ -1,10 +1,14 @@
 package com.numberlens.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -20,6 +24,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -48,8 +53,13 @@ class CaptureActivity : ComponentActivity() {
     private lateinit var frozen: ImageView
     private lateinit var shutter: View
     private lateinit var message: TextView
+    private lateinit var settings: View
     private var capture: ImageCapture? = null
     private var taking = false
+    private var blocked = false
+
+    /** How the phone is held, kept from the moment the screen opens so it is right even before the camera is ready. */
+    private var rotation = Surface.ROTATION_0
 
     /**
      * The screen stays upright, but people turn the phone sideways to photograph a wide receipt or a
@@ -59,12 +69,13 @@ class CaptureActivity : ComponentActivity() {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
                 if (degrees == ORIENTATION_UNKNOWN) return
-                capture?.targetRotation = when (degrees) {
+                rotation = when (degrees) {
                     in 45 until 135 -> Surface.ROTATION_270
                     in 135 until 225 -> Surface.ROTATION_180
                     in 225 until 315 -> Surface.ROTATION_90
                     else -> Surface.ROTATION_0
                 }
+                capture?.targetRotation = rotation
             }
         }
     }
@@ -72,7 +83,11 @@ class CaptureActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (tilt.canDetectOrientation()) tilt.enable()
+        // Coming back from Settings with the camera now allowed: start it without another tap.
+        if (capture == null && blocked && hasCamera()) startCamera()
     }
+
+    private fun hasCamera() = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
     override fun onPause() {
         tilt.disable()
@@ -80,13 +95,15 @@ class CaptureActivity : ComponentActivity() {
     }
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startCamera() else showBlocked()
+        if (granted) startCamera() else showBlocked(DENIED, offerSettings = true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
+        // A photo left behind by a run that was cut short is cleared the next time the camera opens.
+        cacheDir.listFiles { f -> f.name.startsWith("capture-") && f.lastModified() < System.currentTimeMillis() - 10 * 60_000 }?.forEach { it.delete() }
 
         preview = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -106,7 +123,7 @@ class CaptureActivity : ComponentActivity() {
         }
 
         message = TextView(this).apply {
-            text = "Fill the frame with one thing: one bill, one receipt, one price tag, or the one line of a departure board you want."
+            text = READY
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             gravity = Gravity.CENTER
@@ -126,6 +143,10 @@ class CaptureActivity : ComponentActivity() {
         }
 
         val choose = pill("Choose a photo") { setResult(RESULT_CHOOSE); finish() }
+        // Shown only when the camera has been refused: Android will not ask again, so this is the way back.
+        settings = pill("Open Settings") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }.apply { visibility = View.GONE; setPadding(dp(28), 0, dp(28), 0) }
         val cancel = pill("Cancel") { setResult(RESULT_CANCELED); finish() }
 
         val bar = LinearLayout(this).apply {
@@ -144,6 +165,7 @@ class CaptureActivity : ComponentActivity() {
             addView(frozen, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(guide, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(dp(28), dp(96), dp(28), dp(28)) })
             addView(message, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+            addView(settings, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         }
 
         val root = LinearLayout(this).apply {
@@ -159,23 +181,35 @@ class CaptureActivity : ComponentActivity() {
         }
         setContentView(root)
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
-        else askCamera.launch(Manifest.permission.CAMERA)
+        if (hasCamera()) startCamera() else askCamera.launch(Manifest.permission.CAMERA)
     }
 
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
-            val provider = runCatching { future.get() }.getOrNull() ?: return@addListener showBlocked()
+            // The screen may have been closed while the camera was still being found.
+            if (isFinishing || isDestroyed) return@addListener
+            val provider = runCatching { future.get() }.getOrNull() ?: return@addListener showBlocked(UNAVAILABLE)
             val previewUseCase = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
             // Small print on receipts matters more than speed here.
-            val captureUseCase = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build()
+            val captureUseCase = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setTargetRotation(rotation).build()
             try {
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUseCase, captureUseCase)
+                val camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUseCase, captureUseCase)
                 capture = captureUseCase
+                showReady()
+                // Another app holding the camera leaves a black view: say so instead of offering a shutter that cannot work.
+                camera.cameraInfo.cameraState.observe(this) { state ->
+                    val error = state.error
+                    if (error != null) {
+                        val inUse = error.code == CameraState.ERROR_CAMERA_IN_USE || error.code == CameraState.ERROR_MAX_CAMERAS_IN_USE
+                        showBlocked(if (inUse) IN_USE else UNAVAILABLE)
+                    } else if (state.type == CameraState.Type.OPEN && blocked && !taking) {
+                        showReady()
+                    }
+                }
             } catch (e: Exception) {
-                showBlocked()
+                showBlocked(UNAVAILABLE)
             }
         }, ContextCompat.getMainExecutor(this))
     }
@@ -184,7 +218,8 @@ class CaptureActivity : ComponentActivity() {
         val useCase = capture ?: return
         if (taking) return
         taking = true
-        shutter.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        // CONFIRM only exists from Android 11; older phones get the ordinary key tap.
+        shutter.performHapticFeedback(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
         // Freeze what was on screen the moment the shutter was pressed.
         preview.bitmap?.let { frozen.setImageBitmap(it); frozen.visibility = View.VISIBLE }
         message.text = "Got it. Opening…"
@@ -196,7 +231,7 @@ class CaptureActivity : ComponentActivity() {
             ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    setResult(RESULT_OK, intent.putExtra(EXTRA_PHOTO_PATH, file.absolutePath))
+                    setResult(RESULT_OK, Intent().putExtra(EXTRA_PHOTO_PATH, file.absolutePath))
                     finish()
                 }
 
@@ -210,10 +245,20 @@ class CaptureActivity : ComponentActivity() {
         )
     }
 
-    private fun showBlocked() {
+    private fun showBlocked(why: String, offerSettings: Boolean = false) {
+        blocked = true
         shutter.isEnabled = false
         shutter.alpha = 0.4f
-        message.text = "The camera is not available. You can choose a photo instead."
+        message.text = why
+        settings.visibility = if (offerSettings) View.VISIBLE else View.GONE
+    }
+
+    private fun showReady() {
+        blocked = false
+        shutter.isEnabled = true
+        shutter.alpha = 1f
+        message.text = READY
+        settings.visibility = View.GONE
     }
 
     private fun pill(label: String, onClick: () -> Unit) = TextView(this).apply {
@@ -234,5 +279,9 @@ class CaptureActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PHOTO_PATH = "photoPath"
         const val RESULT_CHOOSE = RESULT_FIRST_USER + 1
+        private const val READY = "Fill the frame with one thing: one bill, one receipt, one price tag, or the one line of a departure board you want."
+        private const val DENIED = "NumberLens is not allowed to use the camera. You can allow it in Settings, or choose a photo instead."
+        private const val IN_USE = "Another app is using the camera. Close it and come back, or choose a photo instead."
+        private const val UNAVAILABLE = "The camera is not available. You can choose a photo instead."
     }
 }

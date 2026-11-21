@@ -222,8 +222,10 @@ function unitName(v: unknown): string {
   return byAlias[cleaned] ?? ''
 }
 
+/** A name the model gave. A placeholder it wrote for "nothing here" is not a name and must not reach the screen. */
 function text(v: unknown): string {
-  return typeof v === 'string' ? v.trim().slice(0, 60) : ''
+  const s = typeof v === 'string' ? v.trim().slice(0, 60) : ''
+  return /^\[.*\]$/.test(s) || /^(n\/?a|none|null|unknown|no items?(?: listed)?)$/i.test(s) ? '' : s
 }
 
 const SYMBOLS: [RegExp, string][] = [
@@ -236,7 +238,15 @@ function cleanCurrency(v: unknown): string | undefined {
   const s = typeof v === 'string' ? v.trim() : ''
   if (!s) return undefined
   for (const [re, code] of SYMBOLS) if (re.test(s)) return code
-  return /^[A-Za-z]{3}$/.test(s) ? s.toUpperCase() : undefined
+  if (!/^[A-Za-z]{3}$/.test(s)) return undefined
+  // Three letters are not enough: the code has to be a real currency, or the answer would be labelled with nonsense.
+  const code = s.toUpperCase()
+  try {
+    const known = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('currency')
+    return !known || known.includes(code) ? code : undefined
+  } catch {
+    return code
+  }
 }
 
 function stripFence(s: string): string {

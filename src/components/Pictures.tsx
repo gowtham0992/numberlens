@@ -139,12 +139,16 @@ function Tray({ answer, m, spoken, onToggleItem, controls }: { answer: Extract<A
         </div>
         {sharing && split.people <= 12 && (
           <div aria-hidden="true" className="shares">
-            <p className="pic-caption">The bill in {split.people} equal parts. Each person pays one.</p>
+            <p className="pic-caption">The bill in {split.people} equal parts. Yours is the one marked “You”.</p>
             <div className="groups">
-              {inGroups(split.people, 3).map((group, g) => (
+              {/* Four reads as two and two; a row of three with one left over looks like unequal parts. */}
+              {inGroups(split.people, split.people === 4 ? 2 : 3).map((group, g) => (
                 <div className="group" key={g}>
-                  {/* Counted aloud as a running total, so the parts are heard adding up to the bill. */}
-                  {group.map((i) => <span className="part" key={i} data-say={m(split.each * (i + 1))}>{m(split.each)}</span>)}
+                  {group.map((i) => (
+                    <span className={`part${i === 0 ? ' part-mine' : ''}`} key={i} data-say={`${i === 0 ? 'Your part' : `Person ${i + 1}`}, ${m(split.each)}`}>
+                      {i === 0 && <small>You</small>}{m(split.each)}
+                    </span>
+                  ))}
                 </div>
               ))}
             </div>
@@ -220,6 +224,14 @@ function Wait({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; s
     const mine = Math.max(0, Math.min(end, free) - start)
     return { end, mine: mine / unit, going: (end - start - mine) / unit }
   })
+  // Counted aloud as a running total. Where the time that is yours runs out, the count says so:
+  // "1 hour 5 minutes, time to leave", then carries on through the time spent getting there.
+  const sayBlock = (i: number) => {
+    const start = i * unit
+    const { end } = cells[i]
+    if (going === 0 || late || free <= start || free > end) return formatDuration(end)
+    return free === end ? `${formatDuration(end)}, time to leave` : `${formatDuration(free)}, time to leave. Then ${formatDuration(end)}`
+  }
   const caption = unit === 5 ? 'Each block is 5 minutes. Three blocks are a quarter of an hour.'
     : unit === 15 ? 'Each block is 15 minutes. Four blocks are one hour.' : 'Each block is one hour.'
   return (
@@ -228,7 +240,7 @@ function Wait({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; s
         <ol className="stops">
           <li><span>{missed ? 'It was at' : 'Now'}</span><strong>{formatClock(missed ? target : now)}</strong></li>
           {leave !== undefined && !missed && <li className="stop-go"><span>Leave by</span><strong>{formatClock(leave)}</strong></li>}
-          <li><span>{missed ? 'Now' : r.tomorrow ? 'Tomorrow at' : 'Then'}</span><strong>{formatClock(missed ? now : target)}</strong></li>
+          <li><span>{missed ? 'Now' : r.tomorrow && target !== 0 ? 'Tomorrow at' : 'Then'}</span><strong>{formatClock(missed ? now : target)}</strong></li>
         </ol>
         {span > 0 && span <= 720 && (
           <>
@@ -237,15 +249,16 @@ function Wait({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; s
               {inGroups(cells.length, unit === 15 ? 4 : 3).map((group, g) => (
                 <div className="group" key={g}>
                   {group.map((i) => (
-                    <span className={`block block-${unit}`} key={i} data-say={formatDuration(cells[i].end)}>
-                      <span className="block-mine" style={{ width: `${cells[i].mine * 100}%` }} />
-                      <span className="block-going" style={{ width: `${cells[i].going * 100}%` }} />
+                    <span className={`block block-${unit}`} key={i} data-say={sayBlock(i)}>
+                      {cells[i].mine > 0 && <span className="block-mine" style={{ width: `${cells[i].mine * 100}%` }} />}
+                      {cells[i].going > 0 && <span className="block-going" style={{ width: `${cells[i].going * 100}%` }} />}
                     </span>
                   ))}
                 </div>
               ))}
             </div>
-            {going > 0 && (
+            {late && <p className="pic-caption wait-late">Getting there takes longer than the time that is left.</p>}
+            {going > 0 && !late && (
               <div className="split split-time">
                 <div><span className="key key-go" />Before you leave<strong>{formatDuration(free)}</strong></div>
                 <div className="split-end"><span className="key key-gone" />Getting there<strong>{formatDuration(going)}</strong></div>

@@ -140,7 +140,9 @@ export function applySharing(d: Draft, typed: string): Draft {
   const said = sharingFromText(typed)
   if (said.people === undefined && said.tipPercent === undefined) return d
   const tipSaid = said.tipPercent !== undefined
-  const items = tipSaid ? d.total.items.filter((i) => !/\b(tip|gratuity|service)\b/i.test(i.label)) : d.total.items
+  // Only a line that is nothing but the tip is dropped. "Tri-tip steak", "Car service" and "Room service" are things bought.
+  const TIP_LINE = /^\s*(?:\d+(?:\.\d+)?\s*%\s*)?(?:tips?|gratuity|service charge)(?:\s*\(?\d+(?:\.\d+)?\s*%\)?)?\s*$/i
+  const items = tipSaid ? d.total.items.filter((i) => !TIP_LINE.test(i.label)) : d.total.items
   return {
     ...d,
     total: {
@@ -191,6 +193,9 @@ export interface Outcome {
 }
 
 const MONEY_HINT = 'Type an amount like 12.50'
+
+/** For a sentence that starts with a time: "Midnight has already passed." */
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** A typed amount that must be above zero. `undefined` when the box is empty. */
 function amount(input: string, key: string, problems: Record<string, string>): number | undefined {
@@ -302,7 +307,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     }
     if (items.reduce((x, i) => x + i.amount, 0) <= 0) return none('The discounts here are as big as the prices. Check the list for a wrong minus sign.')
     const taxRate = taxText && !problems['total.taxPercent'] ? tax : 0
-    const summed = total(items, have, taxRate)
+    const summed = total(items, have, taxRate, d.currency)
     // When a receipt prints its own total and the lines read from it do not add up to it, the printed
     // total is the amount that was actually charged. Answer with that, and say the lines need a look.
     // (Typing a tax rate or editing the list clears the printed total, so this only applies to a receipt as read.)
@@ -393,6 +398,8 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     const free = r.minutes - travel
     const leave = travel > 0 && free >= 0 ? (now + free) % 1440 : undefined
     const answer: Answer = { kind, now, target, r, travel, leave }
+    // Midnight is the end of today, so "midnight tomorrow" would point a whole day too far.
+    const nextDay = !r.tomorrow ? '' : target === 0 ? ' tonight' : ' tomorrow'
     const notes: Told['notes'] = []
     if (!/[ap]\.?m/i.test(d.time.target) && parseClock(d.time.target)! !== target) {
       notes.push({ text: `"${d.time.target.trim()}" was read as ${formatClock(target)}. Add am or pm if that is wrong.`, tone: 'ok' })
@@ -403,12 +410,12 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
         told: {
           answer, notes, tone: 'warn',
           headline: `That was ${formatDuration(r.missedBy)} ago`,
-          detail: `${formatClock(target)} has already passed. It is ${formatClock(now)} now. The next ${formatClock(target)} is in ${formatDuration(r.minutes)}.`,
+          detail: `${capital(formatClock(target))} has already passed. It is ${formatClock(now)} now. The next ${formatClock(target)} is in ${formatDuration(r.minutes)}.`,
         },
       }
     }
     if (travel > 0) {
-      const goes = `${what || 'It'} is at ${formatClock(target)}${r.tomorrow ? ' tomorrow' : ''}, and getting there takes you ${formatDuration(travel)}.`
+      const goes = `${what || 'It'} is at ${formatClock(target)}${nextDay}, and getting there takes you ${formatDuration(travel)}.`
       if (free < 0) {
         return {
           problems,
@@ -429,7 +436,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
       told: {
         answer, notes, tone: 'ok',
         headline: r.minutes === 0 ? 'It is now' : formatDuration(r.minutes),
-        detail: `${what ? `${what}: ` : ''}from ${formatClock(now)} now until ${formatClock(target)}${r.tomorrow ? ' tomorrow' : ''}.`,
+        detail: `${what ? `${what}: ` : ''}from ${formatClock(now)} now until ${formatClock(target)}${nextDay}.`,
       },
     }
   }

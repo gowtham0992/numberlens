@@ -202,9 +202,11 @@ export interface TotalResult {
   difference?: Cents
 }
 
-export function total(items: LineItem[], have?: Cents, taxPercent = 0): TotalResult {
+export function total(items: LineItem[], have?: Cents, taxPercent = 0, currency?: string): TotalResult {
   const subtotal = items.reduce((acc, i) => acc + i.amount, 0)
-  const tax = Math.round((subtotal * Math.min(Math.max(taxPercent, 0), 100)) / 100)
+  // Tax is rounded to an amount that can actually be paid: a whole yen, not half of one.
+  const unit = currency ? payUnit(currency) : 1
+  const tax = Math.round((subtotal * Math.min(Math.max(taxPercent, 0), 100)) / 100 / unit) * unit
   const sum = subtotal + tax
   if (have === undefined) return { subtotal, tax, total: sum }
   return { subtotal, tax, total: sum, have, enough: have >= sum, difference: Math.abs(have - sum) }
@@ -246,16 +248,30 @@ const COUNT_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5
 
 /**
  * Sharing, as people say it in a typed sentence: "for 4 of us", "split between three", "plus a 15% tip".
- * Plain pattern matching, not the model: how a bill is shared is the person's choice, and a guess
- * here would silently divide their bill.
+ * Plain pattern matching, not the model: how a bill is shared is the person's choice.
+ *
+ * It is strict on purpose. A miss costs one tap on "4"; a false match silently divides someone's bill.
+ * So a number only counts as people when the words around it say so: "split 2 pizzas", "between 2 stops"
+ * and "split 50/50" (which means two, not fifty) must not be read as a head count.
  */
 export function sharingFromText(text: string): { people?: number; tipPercent?: number } {
   const t = text.toLowerCase()
   const n = '(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)'
-  const who = t.match(new RegExp(`\\b${n} of us\\b`)) ?? t.match(new RegExp(`\\b(?:between|among|amongst)(?: the)? ${n}\\b(?! and)`))
-    ?? t.match(new RegExp(`\\b(?:split|shared?|divided?)(?: it)?(?: by| in| into)? ${n}(?: ways| people| of us)?\\b`))
-  const people = who ? COUNT_WORDS[who[1]] ?? Number(who[1]) : undefined
-  const tip = t.match(/\b(\d{1,2}(?:\.\d)?)\s*(?:%|percent|per cent)\s*(?:tip|gratuity|service)\b/) ?? t.match(/\b(?:tip|gratuity|service)(?: of| is| at)?\s*(\d{1,2}(?:\.\d)?)\s*(?:%|percent|per cent)/)
+  const folk = '(?:people|persons|friends|ways|adults|guests|diners)'
+  // The number has to end the thought: nothing after it but a full stop, a comma, or "plus a tip".
+  const ends = '(?=\\s*(?:$|[,.;!?]|plus\\b|with\\b|including\\b))'
+  const sharingVerb = /\b(?:split|splitting|share|shared|sharing|divide|divided|dividing|between|among|amongst)\b/.test(t)
+  const who = t.match(new RegExp(`(?<![\\d./-])${n} of us\\b`))
+    ?? (sharingVerb ? t.match(new RegExp(`(?<![\\d./-])${n} ${folk}\\b`)) : null)
+    ?? t.match(new RegExp(`\\b(?:between|among|amongst)(?: the)? ${n}${ends}`))
+    ?? t.match(new RegExp(`\\b(?:split|shared?|divided?)(?: it| that| the bill| evenly| equally)*(?: by| in| into)? ${n}${ends}`))
+  const halves = /\b50\s*[/:-]\s*50\b|\bfifty[- ]fifty\b/.test(t)
+  const people = who ? COUNT_WORDS[who[1]] ?? Number(who[1]) : halves ? 2 : undefined
+  // "20% off" is a discount, never a tip. "Service" alone can be a car service; only "service charge" is a tip.
+  const percent = '(\\d{1,2}(?:\\.\\d)?)\\s*(?:%|percent|per cent)'
+  const notOff = '(?!\\s*(?:off|discount))'
+  const tip = t.match(new RegExp(`${percent}\\s*(?:tip|gratuity|service charge|service)\\b${notOff}`))
+    ?? t.match(new RegExp(`(?<![-\\w])(?:tip|gratuity|service charge)(?: of| is| at)?\\s*${percent}${notOff}`))
   return {
     ...(people !== undefined && people >= 2 && people <= 50 ? { people } : {}),
     ...(tip ? { tipPercent: Number(tip[1]) } : {}),
@@ -349,7 +365,7 @@ export function cashPlan(amount: Cents, currency: string): CashPlan | null {
 export function parseClock(input: string): number | null {
   // Seconds ("10:54:30", as station clocks show) are accepted and ignored.
   // A space between hours and minutes ("6 51", as a model read a station clock) is accepted too.
-  const word = input.trim().toLowerCase().replace(/^12(?:[:.]00)?\s+/, '')
+  const word = input.trim().toLowerCase().replace(/^12(?:[:.]00)?\s*/, '')
   if (word === 'midday' || word === 'noon') return 720
   if (word === 'midnight') return 0
   const m = input.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h ](\d{2}))?(?:[:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?$/)
@@ -427,11 +443,17 @@ export function formatDuration(minutes: number): string {
  */
 export function parseMinutes(input: string): number | null {
   const s = input.trim().toLowerCase()
-  const plain = s.match(/^(\d{1,3})\s*(?:m|min|mins|minute|minutes)?$/)
+  const mins = '(?:m|min|mins|minute|minutes)'
+  const hours = '(?:h|hr|hrs|hour|hours)'
+  const plain = s.match(new RegExp(`^(\\d{1,3})\\s*${mins}?$`))
   if (plain) return Number(plain[1])
-  const long = s.match(/^(\d{1,2})\s*(?:h|hr|hrs|hour|hours|:)\s*(?:(\d{1,2})\s*(?:m|min|mins|minute|minutes)?)?$/)
+  // "1.5 hours"
+  const part = s.match(new RegExp(`^(\\d{1,2}(?:\\.\\d{1,2})?)\\s*${hours}$`))
+  if (part) return Math.round(Number(part[1]) * 60)
+  // "1:30" needs both digits after the colon; "1 hour 30" and "1h30" need the minutes spelled or not, but present.
+  const long = s.match(/^(\d{1,2}):(\d{2})$/) ?? s.match(new RegExp(`^(\\d{1,2})\\s*${hours}\\s*(?:and\\s*)?(\\d{1,2})\\s*${mins}?$`))
   if (!long) return null
-  const rest = long[2] ? Number(long[2]) : 0
+  const rest = Number(long[2])
   return rest > 59 ? null : Number(long[1]) * 60 + rest
 }
 

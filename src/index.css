@@ -179,7 +179,7 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 .chunk:only-child { border-radius: var(--r-sm); }
 .chunk-0 { background: var(--ink); }
 .chunk-1 { background: var(--ink-2); }
-.chunk-tax { background: var(--stripes); box-shadow: inset 0 0 0 1.5px #94a3b8; }
+.chunk-tax { background: var(--ink-3); }
 .chunk-go { background: var(--go); }
 .chunk-short { background: var(--warn); }
 .receipt { margin-top: var(--s4); display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px var(--s5); font-size: 16px; color: var(--ink-2); }
@@ -204,8 +204,10 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 .block { display: flex; width: 26px; height: 64px; border-radius: var(--r-sm); background: var(--surface); box-shadow: inset 0 0 0 1.5px #94a3b8; overflow: hidden; }
 .block-15 { width: 36px; }
 .block-60 { width: 56px; }
-.block-mine { background: var(--go); }
-.block-going { background: var(--stripes); }
+/* A minute or two left over in a block is still drawn wide enough to see. */
+.block-mine { background: var(--go); min-width: 5px; }
+.block-going { background: var(--stripes); min-width: 5px; }
+.wait-late { margin-top: var(--s3); color: var(--warn); font-weight: 600; }
 .pic-warn .block-mine { background: var(--warn); }
 .groups + .split { margin-top: var(--s4); }
 .split-time strong { font-size: 22px; }
@@ -220,8 +222,11 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 .choices + .basket-hint { margin-top: var(--s5); }
 /* a bill shared: one block per person */
 .shares { margin-top: var(--s5); }
-.part { display: grid; place-items: center; min-width: 88px; height: 64px; padding: 0 var(--s3); border-radius: var(--r-sm); background: var(--ink); color: #fff; font-weight: 750; font-size: 17px; }
-.chunk-tip { background: var(--stripes); box-shadow: inset 0 0 0 1.5px #94a3b8; }
+.part { display: grid; place-content: center; justify-items: center; min-width: 88px; height: 64px; padding: 0 var(--s3); border-radius: var(--r-sm); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--ink-2); font-weight: 750; font-size: 17px; }
+.part-mine { background: var(--go); box-shadow: none; color: #fff; }
+.part small { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.1; }
+/* Stripes mean "taken off" everywhere else. Tax and a tip are added on, so they are solid and lighter. */
+.chunk-tip { background: var(--ink-3); }
 
 /* a bill to pay: calendar and thermometer */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 560px; }
@@ -452,6 +457,8 @@ button.item:hover { background: var(--go-soft); }
   .tiles { gap: 4px; }
   .split strong { font-size: 28px; }
   .split-time strong { font-size: 19px; }
+  /* The row of questions scrolls sideways: fade its right edge so a cut-off label reads as "more this way". */
+  .modes { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); padding-right: 36px; }
   .stops { gap: var(--s3) var(--s4); }
   .stops strong { font-size: 22px; }
   .shelves { grid-template-columns: 1fr; }
