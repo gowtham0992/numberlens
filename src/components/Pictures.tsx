@@ -161,9 +161,19 @@ function Tray({ answer, m, spoken, onToggleItem, controls }: { answer: Extract<A
       </div>
       {controls}
       {/* The basket itself: tap a thing to set it aside and see at once whether the rest fits. */}
-      <p className="pic-caption basket-hint">Tap something to put it back and see if the rest fits.</p>
+      {/* "Put it back" is for a basket at the till. A meal that is being shared has been eaten: there the list
+          is only a record of what was on the bill. (A person with dyscalculia who tried this pointed it out.) */}
+      <p className="pic-caption basket-hint">
+        {sharing ? 'What was on the bill:' : r.have !== undefined ? 'Tap something to put it back and see if the rest fits.' : 'What was added up. Tap something to leave it out.'}
+      </p>
       <ul className="basket">
-        {lines.map((l) => (
+        {sharing && lines.map((l) => (
+          <li key={l.index} className="item item-fixed">
+            <span className="item-name">{l.label}</span>
+            <span className="item-price">{l.amount < 0 ? `−${m(-l.amount)}` : m(l.amount)}</span>
+          </li>
+        ))}
+        {!sharing && lines.map((l) => (
           <li key={l.index}>
             <button type="button" className={`item${l.off ? ' item-off' : ''}`} aria-pressed={!l.off} onClick={() => onToggleItem(l.index)}
               aria-label={`${l.label}, ${m(l.amount)}. ${l.off ? 'Set aside. Tap to put it back in.' : 'In the basket. Tap to set it aside.'}`}>
@@ -213,7 +223,10 @@ function inGroups(n: number, size: number): number[][] {
 }
 
 function Wait({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; spoken: string }) {
-  const { now, target, r, travel, leave } = answer
+  const { now, target, r, travel, leave, label } = answer
+  // Each time is introduced by a whole phrase ("The bus is at"), not a bare word like "Then": someone who
+  // tried it had to look back up the screen to remember what happened "then".
+  const name = label ? label.charAt(0).toUpperCase() + label.slice(1) : 'It'
   // When the time has just gone by, draw how long ago, not the wait until it comes round again.
   const missed = r.missedBy !== undefined
   const span = missed ? r.missedBy! : r.minutes
@@ -243,9 +256,9 @@ function Wait({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; s
     <figure className={`pic${missed || late ? ' pic-warn' : ''}`} role="img" aria-label={spoken}>
       <div aria-hidden="true">
         <ol className="stops">
-          <li><span>{missed ? 'It was at' : 'Now'}</span><strong>{formatClock(missed ? target : now)}</strong></li>
+          <li><span>{missed ? `${name} was at` : 'It is now'}</span><strong>{formatClock(missed ? target : now)}</strong></li>
           {leave !== undefined && !missed && <li className="stop-go"><span>Leave by</span><strong>{formatClock(leave)}</strong></li>}
-          <li><span>{missed ? 'Now' : r.tomorrow && target !== 0 ? 'Tomorrow at' : 'Then'}</span><strong>{formatClock(missed ? now : target)}</strong></li>
+          <li><span>{missed ? 'It is now' : `${name} is ${r.tomorrow && target !== 0 ? 'tomorrow ' : ''}at`}</span><strong>{formatClock(missed ? now : target)}</strong></li>
         </ol>
         {span > 0 && span <= 720 && (
           <>

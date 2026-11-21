@@ -174,7 +174,7 @@ export type Answer =
   | { kind: 'compare'; a: string; b: string; r: CompareResult }
   | { kind: 'total'; items: { label: string; amount: number }[]; lines: BasketLine[]; r: TotalResult; cash: CashPlan | null; split?: ShareResult }
   /** `travel` is the minutes it takes to get there (0 when not given); `leave` is the time to set off */
-  | { kind: 'time'; now: number; target: number; r: TimeResult; travel: number; leave?: number }
+  | { kind: 'time'; now: number; target: number; r: TimeResult; travel: number; leave?: number; label: string }
   | { kind: 'bill'; amount: number; due: Ymd; days: number; usual?: number }
 
 /** One line of the basket as shown in the picture. `index` is its place in the draft, for tapping it in or out. */
@@ -408,7 +408,7 @@ export function tell(kind: Kind, d: Draft, anchors: Anchor[], today: Ymd): Outco
     const travel = travelText && !problems['time.travel'] ? travelN! : 0
     const free = r.minutes - travel
     const leave = travel > 0 && free >= 0 ? (now + free) % 1440 : undefined
-    const answer: Answer = { kind, now, target, r, travel, leave }
+    const answer: Answer = { kind, now, target, r, travel, leave, label: what }
     // Midnight is the end of today, so "midnight tomorrow" would point a whole day too far.
     const nextDay = !r.tomorrow ? '' : target === 0 ? ' tonight' : ' tomorrow'
     const notes: Told['notes'] = []
