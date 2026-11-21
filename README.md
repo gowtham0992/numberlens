@@ -21,9 +21,28 @@ NumberLens answers the questions numbers raise in a day:
 
 On an Android phone with Gemini Nano, and in desktop Chrome, the photo or text is read on the device and never uploaded. Elsewhere it is read in the cloud, and the app asks before any photo is sent.
 
+## What the first person to try it said
+
+A friend of the developer who has dyscalculia tried the web app: the examples, a bill, a shared dinner and a bus time. He asked not to be named. In his words:
+
+> "I liked seeing the amount and how many days were left in one big line. The calendar underneath helped too. I could see today and the day it was due without having to count the squares."
+
+> "It said '$24.33 each' and told me the tip was already in there. That's exactly what I'd want to know at the table."
+
+> On "Leave by 3:15 pm": "I'd use that."
+
+> "I didn't feel rushed."
+
+He also asked for two changes, and both were made the same day:
+
+- The bus time was labelled "Then". "I had to look back up to remember what happened then. 'Your bus leaves at 3:30' would feel more like someone answering me." Every time is now introduced by a whole phrase: "The bus is at 3:30 pm".
+- Under the shared dinner, the app invited him to tap an item to put it back. "We'd already eaten the dinner!" A shared bill is now a plain list of what was on it.
+
+This is one person, and a friend, not a study.
+
 ## What the design is based on
 
-No one with dyscalculia has tried NumberLens yet (see [Limits](#limits)). Until someone has, the design leans on what people with dyscalculia have written about their days, and on published guidance. Three things in the app changed because of it.
+One person with dyscalculia has tried NumberLens so far (above). Beyond that, the design leans on what people with dyscalculia have written about their days, and on published guidance. Three things in the app changed because of it.
 
 - **There is no clock face.** In the first-hand accounts we read, and in the British Dyslexia Association's list of adult difficulties, reading an analogue clock and judging how long something takes are among the everyday difficulties that come up most often, alongside money. The first version drew the wait as a clock with two hands. It now gives the time to leave in words ("Leave by 3:10 pm"), with the wait as blocks to count: fives, quarter hours or hours. Nothing counts down.
 - **Nothing has to be typed to get an answer.** Government guidance for dyscalculia says not to make people remember or retype numbers. Minutes to get there, people sharing a bill and the tip are one-tap choices, and a photo fills in the rest.
@@ -69,7 +88,7 @@ Two things that run found were fixed. The phone's model turned "due 3 December" 
 - **It says when it could not read something** and leaves that box blank, with the photo beside it, instead of filling in a plausible figure.
 - **Private papers can stay on the device.**
 
-Whether that difference matters in daily life has not been tested with people who have dyscalculia. See [Limits](#limits).
+Whether that difference matters in daily life has been tried by one person with dyscalculia, not tested with many. See [Limits](#limits).
 
 ## Things you can do with the answer
 
@@ -207,7 +226,7 @@ npm run build    # production build
 
 ## Limits
 
-- **Not yet tried by people with dyscalculia.** The design follows first-hand accounts and published guidance (see "What the design is based on"), which is not the same as someone using it.
+- **Tried by one person with dyscalculia, a friend of the developer.** He used the web app's examples and typed sentences, not photos. The rest of the design follows first-hand accounts and published guidance, which is not the same as many people using it.
 - **No real bill or payslip has been tested**, only a synthetic letter and typed sentences.
 - **Busy departure boards** are flagged for checking more often than they are answered. Frame one line of the board.
 - **On-device reading** needs the Android app on a phone with Gemini Nano, or desktop Chrome. In a phone's browser the same interface uses the cloud, with consent for each photo.
