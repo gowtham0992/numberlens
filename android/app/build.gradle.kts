@@ -39,7 +39,8 @@ android {
 
     buildTypes {
         release {
-            // The app is a thin shell; shrinking it would save little and risks the reflection the SDKs use.
+            // Not shrunk yet. R8 would cut this build well below its 15 MB, but a shrunk build has to be proven
+            // on a real phone first (the Firebase and AICore libraries are reached by reflection), and it has not been.
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }

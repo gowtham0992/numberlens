@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,8 +44,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,11 +57,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,16 +96,40 @@ private val Go = Color(0xFF1D4ED8)
 private val Warn = Color(0xFFB45309)
 private val WarnSoft = Color(0xFFFBE9D2)
 
+/**
+ * Atkinson Hyperlegible Next, the same typeface as the web app: its digits are drawn to be told apart
+ * (a 6 from an 8, a 1 from a 7). One variable font file, asked for at the weights these screens use.
+ */
+@OptIn(ExperimentalTextApi::class)
+private val Atkinson = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold).map { weight ->
+        Font(R.font.atkinson_hyperlegible_next, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+    },
+)
+
+private val Type = Typography().run {
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = Atkinson), displayMedium = displayMedium.copy(fontFamily = Atkinson), displaySmall = displaySmall.copy(fontFamily = Atkinson),
+        headlineLarge = headlineLarge.copy(fontFamily = Atkinson), headlineMedium = headlineMedium.copy(fontFamily = Atkinson), headlineSmall = headlineSmall.copy(fontFamily = Atkinson),
+        titleLarge = titleLarge.copy(fontFamily = Atkinson), titleMedium = titleMedium.copy(fontFamily = Atkinson), titleSmall = titleSmall.copy(fontFamily = Atkinson),
+        bodyLarge = bodyLarge.copy(fontFamily = Atkinson), bodyMedium = bodyMedium.copy(fontFamily = Atkinson), bodySmall = bodySmall.copy(fontFamily = Atkinson),
+        labelLarge = labelLarge.copy(fontFamily = Atkinson), labelMedium = labelMedium.copy(fontFamily = Atkinson), labelSmall = labelSmall.copy(fontFamily = Atkinson),
+    )
+}
+
 private val Colors = lightColorScheme(
     primary = Ink, onPrimary = Color.White, secondary = Go, onSecondary = Color.White,
     background = Paper, onBackground = Ink, surface = Card, onSurface = Ink, onSurfaceVariant = Ink2,
     outline = LineStrong, outlineVariant = Line, error = Warn,
 )
 
+@Immutable
 data class BillRow(val id: String, val label: String, val amount: String, val due: String, val days: Int?)
+@Immutable
 data class ExampleRow(val kind: String, val title: String, val hint: String)
 
-/** What the shared code last said the native screens should show. */
+/** What the shared code last said the native screens should show. Never changed in place: a new one replaces it. */
+@Immutable
 data class UiState(
     val loaded: Boolean = false,
     val started: Boolean = false,
@@ -135,7 +170,8 @@ data class UiState(
     }
 }
 
-/** Everything a tap on a native screen can ask for. */
+/** Everything a tap on a native screen can ask for. Made once and remembered, so screens are not redrawn for nothing. */
+@Stable
 class Actions(
     val camera: () -> Unit,
     val readText: (String) -> Unit,
@@ -150,10 +186,12 @@ class Actions(
 
 @Composable
 fun NumberLensApp(state: UiState, showAnswer: Boolean, web: WebView, actions: Actions) {
-    MaterialTheme(colorScheme = Colors) {
+    // What is typed on the home screen is kept here, above it, so it survives a visit to an answer and back.
+    var typed by rememberSaveable { mutableStateOf("") }
+    MaterialTheme(colorScheme = Colors, typography = Type) {
         Box(Modifier.fillMaxSize().background(Paper).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(Modifier.fillMaxSize()) {
-                AnswerBar(actions)
+                AnswerBar(state, showAnswer, actions)
                 // The answer and its picture. Kept alive under the home screen so a read can start from there.
                 AndroidView(
                     // A WebView whose layout says "wrap content" reports a viewport height of zero to the page,
@@ -164,30 +202,47 @@ fun NumberLensApp(state: UiState, showAnswer: Boolean, web: WebView, actions: Ac
                     update = { it.importantForAccessibility = if (showAnswer) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS },
                 )
             }
-            if (!showAnswer) Surface(Modifier.fillMaxSize(), color = Paper) { Home(state, actions) }
+            if (!showAnswer) {
+                Surface(Modifier.fillMaxSize(), color = Paper) {
+                    // On a tablet or an unfolded phone the home screen keeps a readable width, in the middle.
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Home(state, actions, typed, { typed = it }, Modifier.widthIn(max = 600.dp))
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AnswerBar(actions: Actions) {
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = actions.home) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back to the start", tint = Ink) }
+private fun AnswerBar(state: UiState, shown: Boolean, actions: Actions) {
+    Row(
+        // Under the home screen the bar still holds its place, but it is not there for a screen reader or a keyboard.
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp).then(if (shown) Modifier else Modifier.clearAndSetSemantics { }),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = actions.home, enabled = shown) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back to the start", tint = Ink) }
         Text("NumberLens", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, modifier = Modifier.weight(1f))
-        TextButton(onClick = actions.how) { Text("How it works", color = Go, fontWeight = FontWeight.SemiBold) }
-        IconButton(onClick = actions.camera) { Icon(painterResource(R.drawable.ic_camera), contentDescription = "Take another photo", tint = Ink) }
+        TextButton(onClick = actions.how, enabled = shown) { Text("How it works", color = Go, fontWeight = FontWeight.SemiBold) }
+        // No second photo while one is being read: its answer would arrive under the wrong picture.
+        IconButton(onClick = actions.camera, enabled = shown && state.reading == null) {
+            Icon(painterResource(R.drawable.ic_camera), contentDescription = "Take another photo", tint = if (state.reading == null) Ink else Ink3)
+        }
     }
 }
 
 @Composable
-private fun Home(state: UiState, actions: Actions) {
+private fun Home(state: UiState, actions: Actions, typed: String, onTyped: (String) -> Unit, modifier: Modifier = Modifier) {
+    // With large text, two example cards side by side break words apart: they go one to a row instead.
+    val largeText = LocalDensity.current.fontScale >= 1.5f
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("NumberLens", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, modifier = Modifier.weight(1f))
-            TextButton(onClick = actions.how) { Text("How it works", color = Go, fontWeight = FontWeight.SemiBold) }
+            // Nothing can be asked of the shared code until it has loaded.
+            TextButton(onClick = actions.how, enabled = state.loaded) { Text("How it works", color = Go, fontWeight = FontWeight.SemiBold) }
         }
 
         Text(
@@ -199,7 +254,7 @@ private fun Home(state: UiState, actions: Actions) {
 
         Button(
             onClick = actions.camera, enabled = state.loaded && state.reading == null,
-            modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp), shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White),
         ) {
             Icon(painterResource(R.drawable.ic_camera), contentDescription = null, modifier = Modifier.size(24.dp))
@@ -218,7 +273,7 @@ private fun Home(state: UiState, actions: Actions) {
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(WarnSoft).padding(14.dp))
         }
 
-        TypeIt(enabled = state.loaded && state.reading == null, onRead = actions.readText)
+        TypeIt(typed, onTyped, enabled = state.loaded && state.reading == null, onRead = actions.readText)
         Privacy(state, actions)
 
         if (state.bills.isNotEmpty()) {
@@ -228,10 +283,10 @@ private fun Home(state: UiState, actions: Actions) {
 
         if (state.examples.isNotEmpty()) {
             Section("Or start from an example")
-            state.examples.chunked(2).forEach { pair ->
+            state.examples.chunked(if (largeText) 1 else 2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { Example(it, Modifier.weight(1f)) { actions.example(it.kind) } }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    if (pair.size == 1 && !largeText) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -246,19 +301,18 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun TypeIt(enabled: Boolean, onRead: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
+private fun TypeIt(text: String, onText: (String) -> Unit, enabled: Boolean, onRead: (String) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     val send = { if (text.isNotBlank()) { keyboard?.hide(); onRead(text.trim()) } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            value = text, onValueChange = { text = it }, enabled = enabled, singleLine = true,
+            value = text, onValueChange = onText, enabled = enabled, singleLine = true,
             placeholder = { Text("or type it: Gas bill \$61.30 due 5 December", maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink3) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { send() }),
             shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f),
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Card, unfocusedContainerColor = Card, focusedBorderColor = Ink, unfocusedBorderColor = LineStrong),
         )
-        OutlinedButton(onClick = send, enabled = enabled && text.isNotBlank(), shape = RoundedCornerShape(10.dp), modifier = Modifier.height(56.dp), border = BorderStroke(1.5.dp, LineStrong)) {
+        OutlinedButton(onClick = send, enabled = enabled && text.isNotBlank(), shape = RoundedCornerShape(10.dp), modifier = Modifier.heightIn(min = 56.dp), border = BorderStroke(1.5.dp, LineStrong)) {
             Text("Read", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
         }
     }
@@ -268,13 +322,13 @@ private fun TypeIt(enabled: Boolean, onRead: (String) -> Unit) {
 @Composable
 private fun Privacy(state: UiState, actions: Actions) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).border(1.5.dp, Line, RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // The whole row is the switch: one thing to tap, announced once as "Keep it on this phone, switch, on".
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = state.keepOnDevice, enabled = state.deviceReady, role = Role.Switch, onValueChange = actions.keepOnDevice),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text("Keep it on this phone", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            Switch(
-                checked = state.keepOnDevice, enabled = state.deviceReady, onCheckedChange = actions.keepOnDevice,
-                colors = SwitchDefaults.colors(checkedTrackColor = Go, checkedThumbColor = Color.White),
-                modifier = Modifier.semantics { contentDescription = "Keep it on this phone" },
-            )
+            Switch(checked = state.keepOnDevice, enabled = state.deviceReady, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Go, checkedThumbColor = Color.White))
         }
         Text(
             when {
@@ -307,7 +361,8 @@ private fun Bill(bill: BillRow, actions: Actions) {
                 Text(bill.label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(bill.amount, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
             }
-            // A month is a full bar. A late bill is a full bar in the warning colour, with the word beside it.
+            // The bar is the days left, drawn the same way as on the web: a month away is a full bar, and it empties
+            // as the day comes. A late bill is a full bar in the warning colour, with the word beside it.
             val fill = if (bill.days == null) 0f else if (late) 1f else (bill.days / 30f).coerceIn(0.04f, 1f)
             Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Line)) {
                 Box(Modifier.fillMaxWidth(fill).height(10.dp).background(if (late) Warn else Go))

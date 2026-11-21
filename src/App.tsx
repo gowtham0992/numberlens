@@ -86,8 +86,14 @@ export default function App() {
   const cashWords = (() => {
     const a = told?.answer
     if (a?.kind !== 'total' || !a.cash) return ''
-    const list = (pieces: { value: number }[]) => pieces.map((p) => formatMoney(p.value, draft.currency)).join(', ')
-    return `One way to pay in cash: hand over ${list(a.cash.give)}. ${a.cash.back.length ? `You should get back about ${formatMoney(a.cash.backTotal, draft.currency)}.` : 'That is the exact amount.'}`
+    // At most ten pieces are said, like the ten that are drawn: nobody should hear "$100" a thousand times.
+    const list = (pieces: { value: number }[]) => {
+      const said = pieces.slice(0, 10).map((p) => formatMoney(p.value, draft.currency)).join(', ')
+      return pieces.length > 10 ? `${said} and ${pieces.length - 10} more` : said
+    }
+    const back = !a.cash.back.length ? 'That is the exact amount.'
+      : `You should get back about ${formatMoney(a.cash.backTotal, draft.currency)}${a.cash.back.length <= 6 ? `: ${list(a.cash.back)}` : ''}.`
+    return `One way to pay in cash: hand over ${list(a.cash.give)}. ${back}`
   })()
   const spoken = told ? [told.headline, told.detail, ...told.notes.map((n) => n.text), cashWords].filter(Boolean).join(' ') : ''
 
@@ -121,7 +127,8 @@ export default function App() {
   }
 
   function finishRead(result: ReadResult, from: 'photo' | 'text', typed = '') {
-    setStarted(true)
+    // A typed sentence with no numbers in it leaves the opening screen where it is, with the message on it.
+    if (result.reading || from === 'photo') setStarted(true)
     if (!result.reading) {
       setRead({
         s: 'failed',
@@ -149,23 +156,31 @@ export default function App() {
     requestAnimationFrame(() => stageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
   }
 
+  // Each read, example or opened bill takes a number. An answer that comes back for an older number is
+  // dropped: a slow read must never put its figures under a newer photo.
+  const readSeq = useRef(0)
+
   async function onPhoto(file: Blob) {
+    const seq = ++readSeq.current
     clearPhoto()
     setUnsure(new Set())
     let photo: Blob
     try {
       photo = await preparePhoto(file)
     } catch {
-      setRead({ s: 'failed', message: 'That file could not be opened as a photo. Try a different one.' })
+      if (seq === readSeq.current) setRead({ s: 'failed', message: 'That file could not be opened as a photo. Try a different one.' })
       return
     }
+    if (seq !== readSeq.current) return
     setPhotoUrl(URL.createObjectURL(photo))
     setStarted(true)
     lastPhotoBytes.current = photo.size
     setRead({ s: 'reading', what: keepOnDevice ? 'Reading the photo on this device' : 'Reading the photo' })
     try {
-      finishRead(await readPhoto(photo, { keepOnDevice, deviceReady }), 'photo')
+      const result = await readPhoto(photo, { keepOnDevice, deviceReady })
+      if (seq === readSeq.current) finishRead(result, 'photo')
     } catch (e) {
+      if (seq !== readSeq.current) return
       if (e instanceof NeedsConsent) {
         if (remoteString('cloud_photo_enabled') === 'false') setRead({ s: 'failed', message: 'This device cannot read photos by itself, and cloud reading is switched off right now. You can type the numbers in.' })
         else setRead({ s: 'consent', photo })
@@ -180,10 +195,13 @@ export default function App() {
   }
 
   async function onConsent(photo: Blob) {
+    const seq = ++readSeq.current
     setRead({ s: 'reading', what: 'Reading the photo in the cloud' })
     try {
-      finishRead(await readPhotoInCloud(photo), 'photo')
+      const result = await readPhotoInCloud(photo)
+      if (seq === readSeq.current) finishRead(result, 'photo')
     } catch (e) {
+      if (seq !== readSeq.current) return
       setRead({ s: 'failed', message: busy429(e) ? BUSY : 'The cloud could not be reached. Check your connection, or type the numbers in.' })
     }
   }
@@ -191,12 +209,15 @@ export default function App() {
   async function onPaste(given?: string) {
     const pasted = given ?? typed
     if (!pasted.trim()) return
+    const seq = ++readSeq.current
     clearPhoto()
     setUnsure(new Set())
     setRead({ s: 'reading', what: keepOnDevice ? 'Reading your text on this device' : 'Reading your text' })
     try {
-      finishRead(await readText(pasted, { keepOnDevice, deviceReady }), 'text', pasted)
+      const result = await readText(pasted, { keepOnDevice, deviceReady })
+      if (seq === readSeq.current) finishRead(result, 'text', pasted)
     } catch (e) {
+      if (seq !== readSeq.current) return
       setRead({
         s: 'failed',
         message: e instanceof ReadProblem ? e.message : keepOnDevice
@@ -261,6 +282,8 @@ export default function App() {
 
   /** Start from one of the examples, from the opening screen. */
   function startWith(next: Kind) {
+    readSeq.current++
+    setRead({ s: 'idle' })
     stopCounting()
     clearPhoto()
     setUnsure(new Set())
@@ -274,6 +297,8 @@ export default function App() {
   const billSaved = bills.some((b) => sameBill(b, thisBill))
 
   function openBill(b: SavedBill) {
+    readSeq.current++
+    setRead({ s: 'idle' })
     stopCounting()
     clearPhoto()
     setUnsure(new Set())
@@ -679,7 +704,8 @@ function BillList({ bills, today, onOpen, onPaid }: { bills: SavedBill[]; today:
           const days = daysLeft(b, today)
           const late = days !== null && days < 0
           const cents = parseMoney(b.amount)
-          const fill = days === null ? 0 : late ? 1 : Math.max(0.04, 1 - Math.min(days, 30) / 30)
+          // The bar is the days left: a month away is a full bar, and it empties as the day comes. (Late is a full bar in the warning colour.)
+          const fill = days === null ? 0 : late ? 1 : Math.max(0.04, Math.min(days, 30) / 30)
           return (
             <li key={b.id} className={late ? 'bill-late' : days !== null && days <= 3 ? 'bill-soon' : ''}>
               <button type="button" className="bill-open" onClick={() => onOpen(b)} aria-label={`${b.label || 'Bill'}, ${cents !== null ? formatMoney(cents, b.currency) : b.amount}, ${whenWords(days)}. Open.`}>

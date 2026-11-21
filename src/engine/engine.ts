@@ -256,25 +256,31 @@ const COUNT_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5
  */
 export function sharingFromText(text: string): { people?: number; tipPercent?: number } {
   const t = text.toLowerCase()
-  const n = '(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)'
-  const folk = '(?:people|persons|friends|ways|adults|guests|diners)'
+  // A whole number of people: never the "2" of "2.5 kg" or "2.50", and never part of a longer number.
+  const n = '(?<![\\d.,/-])(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)(?![.,]?\\d)'
+  const folk = '(?:people|persons|friends|adults|guests|diners)'
   // The number has to end the thought: nothing after it but a full stop, a comma, or "plus a tip".
-  const ends = '(?=\\s*(?:$|[,.;!?]|plus\\b|with\\b|including\\b))'
-  const sharingVerb = /\b(?:split|splitting|share|shared|sharing|divide|divided|dividing|between|among|amongst)\b/.test(t)
-  const who = t.match(new RegExp(`(?<![\\d./-])${n} of us\\b`))
-    ?? (sharingVerb ? t.match(new RegExp(`(?<![\\d./-])${n} ${folk}\\b`)) : null)
-    ?? t.match(new RegExp(`\\b(?:between|among|amongst)(?: the)? ${n}${ends}`))
-    ?? t.match(new RegExp(`\\b(?:split|shared?|divided?)(?: it| that| the bill| evenly| equally)*(?: by| in| into)? ${n}${ends}`))
-  const halves = /\b50\s*[/:-]\s*50\b|\bfifty[- ]fifty\b/.test(t)
+  const ends = '(?=\\s*(?:$|[,.;!?+&]|plus\\b|with\\b|and a\\b|including\\b))'
+  // "Split", "shared" and "divided" are about the bill only as verbs with a preposition after them:
+  // a "share bag for 4 people" and a "banana split 2" are things on the bill, not ways of paying it.
+  const verb = '\\b(?:split|splitting|shared?|sharing|divided?|dividing)\\b'
+  const who = t.match(new RegExp(`${n} of us\\b`))
+    ?? t.match(new RegExp(`${verb}[^.;:!?]{0,30}?\\b(?:between|among|amongst|by)\\s+(?:the\\s+)?${n}\\s+${folk}\\b`))
+    ?? t.match(new RegExp(`${verb}[^.;:!?]{0,20}?${n}\\s+ways\\b`))
+    ?? t.match(new RegExp(`${verb}[^.;:!?]{0,30}?\\b(?:between|among|amongst|by|into)\\s+(?:the\\s+)?${n}${ends}`))
+  // "Split it 50/50" means two. "50/50 ground beef" is a product, so the verb has to come first.
+  const halves = new RegExp(`${verb}[^.;:!?]{0,12}?(?:50\\s*[/:-]\\s*50|fifty[- ]fifty)\\b`).test(t)
   const people = who ? COUNT_WORDS[who[1]] ?? Number(who[1]) : halves ? 2 : undefined
-  // "20% off" is a discount, never a tip. "Service" alone can be a car service; only "service charge" is a tip.
-  const percent = '(\\d{1,2}(?:\\.\\d)?)\\s*(?:%|percent|per cent)'
-  const notOff = '(?!\\s*(?:off|discount))'
-  const tip = t.match(new RegExp(`${percent}\\s*(?:tip|gratuity|service charge|service)\\b${notOff}`))
-    ?? t.match(new RegExp(`(?<![-\\w])(?:tip|gratuity|service charge)(?: of| is| at)?\\s*${percent}${notOff}`))
+  // A tip is a percent with the word "tip", "gratuity" or "service charge" beside it. "20% off" is a
+  // discount, "15% service included" is already on the bill, and "service" alone can be a car service.
+  const percent = '(?<![\\d.])(\\d{1,3}(?:\\.\\d)?)\\s*(?:%|percent|per cent)'
+  const notTip = '(?!\\s*(?:off|discount|included|incl\\b|tax))'
+  const tip = t.match(new RegExp(`${percent}\\s*(?:tip|gratuity|service charge)\\b${notTip}`))
+    ?? t.match(new RegExp(`(?<![-\\w])(?:tip|gratuity|service charge)(?: of| is| at)?\\s*${percent}${notTip}`))
+  const tipPercent = tip ? Number(tip[1]) : undefined
   return {
     ...(people !== undefined && people >= 2 && people <= 50 ? { people } : {}),
-    ...(tip ? { tipPercent: Number(tip[1]) } : {}),
+    ...(tipPercent !== undefined && tipPercent <= 100 ? { tipPercent } : {}),
   }
 }
 

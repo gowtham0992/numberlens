@@ -211,6 +211,8 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 .pic-warn .block-mine { background: var(--warn); }
 .groups + .split { margin-top: var(--s4); }
 .split-time strong { font-size: 22px; }
+.key-added { background: var(--ink-3); }
+.lanes-note { margin-top: var(--s3); margin-bottom: 0; }
 /* one-tap choices under an answer */
 .choices { margin-top: var(--s5); display: grid; gap: var(--s2); }
 .choices-label { font-weight: 700; font-size: 16px; color: var(--ink-2); }
@@ -222,7 +224,8 @@ input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; padding: 0; a
 .choices + .basket-hint { margin-top: var(--s5); }
 /* a bill shared: one block per person */
 .shares { margin-top: var(--s5); }
-.part { display: grid; place-content: center; justify-items: center; min-width: 88px; height: 64px; padding: 0 var(--s3); border-radius: var(--r-sm); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--ink-2); font-weight: 750; font-size: 17px; }
+/* The other people's parts are flat tinted blocks with no outline, so they do not look like the buttons below them. */
+.part { display: grid; place-content: center; justify-items: center; min-width: 88px; height: 64px; padding: 0 var(--s3); border-radius: var(--r-sm); background: var(--paper); color: var(--ink-2); font-weight: 750; font-size: 17px; }
 .part-mine { background: var(--go); box-shadow: none; color: #fff; }
 .part small { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.1; }
 /* Stripes mean "taken off" everywhere else. Tax and a tip are added on, so they are solid and lighter. */
@@ -489,3 +492,8 @@ button.item:hover { background: var(--go-soft); }
 .app-native .capture .privacy,
 .app-native .start { display: none; }
 .app-native .capture:not(:has(.status)) { display: none; }
+
+/* On the opening screen the camera button is the large one in the card, so the typing box has the row to itself. */
+.capture:not(:has(> .btn-primary)) { grid-template-columns: minmax(0, 1fr); }
+/* The Android app has its own saved-bills list on its home screen; a second one here would only repeat it. */
+.app-native .bills { display: none; }

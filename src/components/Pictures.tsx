@@ -39,7 +39,8 @@ function Tiles({ answer, m, spoken }: { answer: Extract<Answer, { kind: 'discoun
           {Array.from({ length: 10 }, (_, i) => {
             const kept = Math.min(1, Math.max(0, paid - i))
             // Counting the kept tiles aloud says the running price: 4, 8, 12 ... up to what you pay.
-            const say = kept > 0 ? m(Math.round((r.price * Math.min(i + 1, paid)) / 10)) : undefined
+            // Then the striped tiles are counted as what comes off: the saving, growing to its full amount.
+            const say = kept > 0 ? m(Math.round((r.price * Math.min(i + 1, paid)) / 10)) : `${m(Math.round((r.price * (i + 1)) / 10) - r.pay)} off`
             return <span className="tile" key={i} data-say={say}><span className="tile-kept" style={{ width: `${kept * 100}%` }} /></span>
           })}
         </div>
@@ -125,7 +126,7 @@ function Tray({ answer, m, spoken, onToggleItem, controls }: { answer: Extract<A
           {sharing && (
             <div className="lane">
               <span className="lane-name">Your part</span>
-              <div className="lane-bar"><span className="chunk chunk-0" style={{ width: `${(split.each / scale) * 100}%` }} /></div>
+              <div className="lane-bar"><span className="chunk chunk-go" style={{ width: `${(split.each / scale) * 100}%` }} /></div>
               <span className="lane-value">{m(split.each)}</span>
             </div>
           )}
@@ -137,6 +138,9 @@ function Tray({ answer, m, spoken, onToggleItem, controls }: { answer: Extract<A
             </div>
           )}
         </div>
+        {(r.tax > 0 || (split !== undefined && split.tip > 0)) && (
+          <p aria-hidden="true" className="pic-caption lanes-note"><span className="key key-added" />The lighter end of the bar is {r.tax > 0 && split?.tip ? 'the tax and the tip' : r.tax > 0 ? 'the tax' : 'the tip'}, added on top.</p>
+        )}
         {sharing && split.people <= 12 && (
           <div aria-hidden="true" className="shares">
             <p className="pic-caption">The bill in {split.people} equal parts. Yours is the one marked “You”.</p>
@@ -229,6 +233,7 @@ function Wait({ answer, spoken }: { answer: Extract<Answer, { kind: 'time' }>; s
   const sayBlock = (i: number) => {
     const start = i * unit
     const { end } = cells[i]
+    if (going > 0 && !late && free === 0) return i === 0 ? `Leave now. Getting there, ${formatDuration(end)}` : formatDuration(end)
     if (going === 0 || late || free <= start || free > end) return formatDuration(end)
     return free === end ? `${formatDuration(end)}, time to leave` : `${formatDuration(free)}, time to leave. Then ${formatDuration(end)}`
   }

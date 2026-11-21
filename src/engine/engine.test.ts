@@ -443,7 +443,7 @@ describe('tell: the answer in words', () => {
     ['Pizza 42 shared by 6 people plus a tip of 10 percent', { people: 6, tipPercent: 10 }],
     ['Milk 1.89, bread 2.50, I have a 10', {}],
     ['which is cheaper between 2 and 3 litres', {}],
-    ['lunch 20 with 18% service', { tipPercent: 18 }],
+    ['lunch 20 with 18% service charge', { tipPercent: 18 }],
     ['4 of us ordered 2 pizzas', { people: 4 }],
     ['dinner 60 split 3 ways', { people: 3 }],
     ['Dinner $80, split 50/50', { people: 2 }],
@@ -459,6 +459,24 @@ describe('tell: the answer in words', () => {
     ['tip 5 dollars', {}],
     ['service charge 12.50', {}],
     ['service charge of 12.5%', { tipPercent: 12.5 }],
+    ['100% tip on $20', { tipPercent: 100 }],
+    ['Dinner $80, split by 2 + 15% tip', { people: 2, tipPercent: 15 }],
+    ['Dinner 90 split between the 3 friends', { people: 3 }],
+    // From the second review: each of these was once read as a head count or a tip.
+    ['115% tip on $20', {}],
+    ['Split 2.5 kg of apples $10', {}],
+    ['Between 2.50 and 3.00', {}],
+    ['Dinner $60, split by 2.5', {}],
+    ['50-50 bread $2.50', {}],
+    ['50/50 ground beef $9.99', {}],
+    ['Family share pack for 4 people $12', {}],
+    ['Share bag (serves 4 people) $5.50', {}],
+    ['Shared platter for 3 people $24', {}],
+    ['Banana split 2, ice cream $6', {}],
+    ['15% service included $80', {}],
+    ['20% service tax on $50', {}],
+    ['10% service $50', {}],
+    ['lunch 20 with 18% service', {}],
   ])('picks out how "%s" is shared', (text, want) => expect(sharingFromText(text)).toEqual(want))
   it.each(['Tri-tip steak', 'Car service', 'Room service', 'Tip-Ex', 'Q-tips'])('keeps "%s" on the bill when a tip is given as a percent', (label) => {
     const read = applyReading(emptyDraft(), { kind: 'total', items: [{ label, amount: '28' }, { label: 'Salad', amount: '12' }], unsure: [] })

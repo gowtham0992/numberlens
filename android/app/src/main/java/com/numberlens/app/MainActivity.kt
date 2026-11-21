@@ -29,6 +29,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -98,6 +99,9 @@ class MainActivity : ComponentActivity() {
     /** True once the person has asked for something that ends in an answer; Back from the answer clears it. */
     private var wantAnswer by mutableStateOf(false)
 
+    /** "How it works" opened from the home screen: closing it goes back to home, not to an old answer. */
+    private var howFromHome = false
+
     /** A tap on a native screen, passed to the shared code. */
     private fun command(name: String, arg: String = "") {
         web.evaluateJavascript("window.__numberlens && window.__numberlens.command && window.__numberlens.command(${JSONObject.quote(name)}, ${JSONObject.quote(arg)})", null)
@@ -114,7 +118,7 @@ class MainActivity : ComponentActivity() {
     private val configSettled = CompletableDeferred<Unit>()
 
     /** Set in onDestroy: after this, nothing is posted to the WebView. */
-    private var destroyed = false
+    @Volatile private var destroyed = false
 
     /** Debug builds only: the test photo being read, so its raw model output can be logged for scoring. */
     private var debugPhotoName: String? = null
@@ -277,17 +281,25 @@ class MainActivity : ComponentActivity() {
                 // The answer screen shows once there is something on it: an answer, or a question the page is asking.
                 showAnswer = wantAnswer && (ui.started || ui.overlay),
                 web = web,
-                actions = Actions(
-                    camera = { wantAnswer = true; openCameraScreen() },
-                    readText = { wantAnswer = true; command("readText", it) },
-                    example = { wantAnswer = true; command("example", it) },
-                    openBill = { wantAnswer = true; command("openBill", it) },
-                    paidBill = { command("paidBill", it) },
-                    keepOnDevice = { command("keepOnDevice", it.toString()) },
-                    download = { command("download") },
-                    how = { wantAnswer = true; command("how") },
-                    home = { wantAnswer = false },
-                ),
+                // Made once: the screens are not redrawn because a new set of callbacks was handed to them.
+                actions = remember {
+                    Actions(
+                        // Opening the camera is not yet an answer: only a photo that comes back is. Cancel returns to where you were.
+                        camera = { openCameraScreen() },
+                        readText = { wantAnswer = true; command("readText", it) },
+                        example = { wantAnswer = true; command("example", it) },
+                        openBill = { wantAnswer = true; command("openBill", it) },
+                        paidBill = { command("paidBill", it) },
+                        keepOnDevice = { command("keepOnDevice", it.toString()) },
+                        download = { command("download") },
+                        how = {
+                            howFromHome = !(wantAnswer && (ui.started || ui.overlay))
+                            wantAnswer = true
+                            command("how")
+                        },
+                        home = { wantAnswer = false },
+                    )
+                },
             )
         }
 
@@ -471,7 +483,7 @@ class MainActivity : ComponentActivity() {
     /** Answer one call from the interface. Always called exactly once per id, so nothing waits forever. */
     private fun settle(id: String, value: JSONObject) {
         if (destroyed) return
-        web.post { web.evaluateJavascript("window.__numberlens.settle(${JSONObject.quote(id)}, $value)", null) }
+        web.post { if (!destroyed) web.evaluateJavascript("window.__numberlens.settle(${JSONObject.quote(id)}, $value)", null) }
     }
 
     private inner class Bridge {
@@ -486,7 +498,12 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun state(json: String) {
             val next = runCatching { UiState.parse(json) }.getOrNull() ?: return
-            runOnUiThread { ui = next }
+            runOnUiThread {
+                if (destroyed) return@runOnUiThread
+                // The page has just closed "How it works", and it was opened from home: go back there.
+                if (howFromHome && ui.overlay && !next.overlay) { howFromHome = false; wantAnswer = false }
+                ui = next
+            }
         }
 
         @JavascriptInterface
