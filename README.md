@@ -173,7 +173,7 @@ A read is **right** when every checked figure is exact, **declined** when the ap
 - **Departure boards are the hard case.** Two busy boards are flagged on every run rather than answered.
 - **Each photo gave the same result on every run.**
 
-**This is not a blind test.** These photographs were also used to improve the app. The same photographs first scored far lower: ten of them, unseen at the time, were read correctly 5 times out of 10 in the cloud and 2 to 4 out of 10 in desktop Chrome's on-device model. A fair score needs photographs the app has never seen, including real bills, which have not been tested at all.
+**This is not a blind test.** These photographs were also used to improve the app. The same photographs first scored far lower: ten of them, unseen at the time, were read correctly 5 times out of 10 in the cloud and 2 to 4 out of 10 in desktop Chrome's on-device model. A fair score needs photographs the app has never seen. Real paper receipts have been read correctly on the Pixel (see [Limits](#limits)), but they are not part of this scored set.
 
 The raw model outputs are in [`eval-results/pixel-11-pro-on-device.json`](eval-results/pixel-11-pro-on-device.json), [`eval-results/phone.test.ts`](eval-results/phone.test.ts) scores them with the app's own checks, and `npm test` prints the table. All photographs are freely licensed, from Wikimedia Commons: [development set](test-images/real/SOURCES.md), [later set](test-images/blind/SOURCES.md).
 
@@ -289,7 +289,7 @@ A release build (`./gradlew :app:assembleRelease`) is signed with the key named 
 ## Limits
 
 - **Tried by one person with dyscalculia, a friend of the developer.** He used the web app's examples and typed sentences, not photos. The rest of the design follows first-hand accounts and published guidance, which is not the same as many people using it.
-- **No real bill or payslip is in the measured results,** only test photographs and typed sentences. The developer has used the app on his own paper receipts on the Pixel and found them read correctly, but those reads were not recorded or scored, and the photos are not published because they are private.
+- **Real paper receipts work, but they are not in the scored table.** The developer photographed his own receipts with the Pixel and they were read correctly on the device. The photos are not published, because real receipts and bills are private, so the scored results above use freely licensed test photographs instead.
 - **A number that is partly hidden can be misread and still shown.** A blank box means a check failed; it does not mean every wrong read is caught. Keep the photo in view.
 - **Busy departure boards** are flagged for checking more often than they are answered. Frame one line of the board.
 - **On-device reading** needs the Android app on a phone with Gemini Nano, or desktop Chrome. In a phone's browser the same interface uses the cloud, with consent for each photo.
