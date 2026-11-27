@@ -8,8 +8,9 @@
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/O5GNAk4x4XU"><b>Watch the demo (2:52)</b></a> &nbsp;·&nbsp;
   <a href="https://numberlens-aid.web.app"><b>Try the web app</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/gowtham0992/numberlens/releases"><b>Download for Android</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/gowtham0992/numberlens/releases/latest"><b>Download for Android</b></a> &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
   <a href="#measured-not-assumed">Results</a>
 </p>
@@ -37,6 +38,33 @@
 </table>
 
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with the Firebase AI Logic hybrid inference SDK.
+
+## For judges: 60 seconds, any browser
+
+1. Open **[numberlens-aid.web.app](https://numberlens-aid.web.app)** and tap the example **A sale tag**. You get "You pay $28" and ten tiles with three taken off.
+2. Tap **Count with me** to hear the picture counted piece by piece.
+3. Tap **How it works** at the top. It shows the routing table the code uses: which inference mode runs for each kind of read, and why.
+4. Tap **Show it something** and choose a photo from [`test-images/`](test-images/). In a browser with no built-in model, the app stops and asks before the photo is sent.
+
+No account is needed. If you cannot run it, the [video](https://youtu.be/O5GNAk4x4XU) shows each path on real hardware: on-device read at 0:22, airplane mode at 0:43, ask-before-upload at 1:07, cloud read on the phone at 1:23.
+
+| Judging criterion | Where to look | The proof |
+|---|---|---|
+| Technological implementation | [Hybrid inference](#hybrid-inference-which-read-runs-where), [`src/ai/routes.ts`](src/ai/routes.ts), [`src/ai/models.ts`](src/ai/models.ts) | Four inference modes chosen by one table; a guard that discards any `ONLY_ON_DEVICE` answer not served on the device; 209 tests |
+| Design | [Design](#design-built-from-what-people-with-dyscalculia-say) | Pictures you can count, no clock face, nothing to type; two changes made the day a tester asked for them |
+| Potential impact | [What the first person to try it said](#what-the-first-person-to-try-it-said), [Results](#measured-not-assumed) | A person with dyscalculia, quoted; 78 on-device reads on a Pixel 11 Pro, with the wrong ones counted |
+| Quality of the idea | [How it works](#how-it-works) | The AI is read-only: it reads numbers, and code does every sum and writes every sentence |
+
+**What ran where**
+
+| Path | Inference mode | Hardware | When | Result |
+|---|---|---|---|---|
+| Photo read, private | `ONLY_ON_DEVICE` | Pixel 11 Pro, Gemini Nano through AICore | 21 and 26 November | Served on the device; 78 scored reads in [`eval-results/`](eval-results/) |
+| The same, with no network | `ONLY_ON_DEVICE` | Pixel 11 Pro, airplane mode, Wi-Fi off, app closed and reopened | 26 November | Bill read on the device ([video, 0:43](https://youtu.be/O5GNAk4x4XU)) |
+| Photo read, switch off | `PREFER_IN_CLOUD` | Pixel 11 Pro, signed release build | 21 and 26 November | Served by the cloud through App Check with Play Integrity |
+| Photo read, no model on the device | `ONLY_IN_CLOUD`, after a yes | Desktop Chrome with no built-in model | 26 November | Consent dialog, then served by the cloud ([video, 1:07](https://youtu.be/O5GNAk4x4XU)) |
+| Typed text, private | `ONLY_ON_DEVICE` | Desktop Chrome, Gemini Nano | November | Served on the device |
+| On-device read on iPhone | not built | | | NumberLens has no iOS app |
 
 ## Why it exists
 
@@ -74,7 +102,7 @@ This is one person, and a friend, not a study.
 
 ## How it works
 
-**The AI is read-only.** It reads numbers. It never does a sum, never writes a sentence, and never fills in a number it could not read.
+**The AI is read-only.** It reads numbers. It never does a sum, never writes a sentence, and a number that fails a check is left blank, not filled in.
 
 ```mermaid
 flowchart LR
@@ -242,7 +270,7 @@ A release build (`./gradlew :app:assembleRelease`) is signed with the key named 
 
 **The build with the native Compose screens,** on the Pixel on 21 November. The home screen opened with "Keep it on this phone" switched on by itself. All 26 test photos were read on-device through it, each with the same result as in the table above. A bill typed into the native field was read on-device, saved, shown on the native bills list, and opened again from it. The camera was opened from the home screen and from the top bar, and its photo was read on-device.
 
-**The signed release build,** on the Pixel on 21 November. A bill typed in was read on-device (`ONLY_ON_DEVICE`), and with the switch off another was read in the cloud (`PREFER_IN_CLOUD`), which means App Check accepted the build through Play Integrity with replay protection enforced. The file on the [releases page](https://github.com/gowtham0992/numberlens/releases) is a later build of the same app, with the new icon and two wording changes; it was started on an emulator and has not been re-run on the Pixel.
+**The signed release build,** on the Pixel on 21 November. A bill typed in was read on-device (`ONLY_ON_DEVICE`), and with the switch off another was read in the cloud (`PREFER_IN_CLOUD`), which means App Check accepted the build through Play Integrity with replay protection enforced. The file on the [releases page](https://github.com/gowtham0992/numberlens/releases) is a later build of the same app, with the new icon and two wording changes. It was installed on the Pixel on 26 November, and every phone shot in the [demo video](https://youtu.be/O5GNAk4x4XU) was recorded on it.
 
 **On a Pixel 10 Pro emulator,** which has no on-device model: `PREFER_ON_DEVICE` fell back to the cloud, and the camera screen's handling of a refused permission was checked. The release build's cloud read is refused there, because Play Integrity cannot vouch for an emulator.
 
@@ -250,14 +278,19 @@ A release build (`./gradlew :app:assembleRelease`) is signed with the key named 
 
 **The offline shell.** NumberLens is an installable web app ([`public/sw.js`](public/sw.js)). It was tested by serving the production build, opening it once in Chrome, then stopping the server and reloading: the app loaded and read a typed bill on-device. The computer itself was still online, so this shows the app needs nothing from its own server, not that it survives airplane mode.
 
-**Not yet tested:** a cold start in airplane mode, the model download on a phone that does not already have it, a screen reader, large text, and a camera in use by another app.
+**Airplane mode,** on the Pixel on 26 November. Airplane mode was switched on and Wi-Fi off, and the phone was confirmed to have no route to the internet. The app was force-stopped and reopened, and a photo of a bill was read on the device in about five seconds. The run is in the demo video at 0:43.
+
+**A half-hidden number.** A test bill was made with a stain covering part of the amount. The phone read "$84.20" as "$8" and showed an answer. The checks catch a number that does not hold up; they cannot catch one that is plausible and wrong. That is why the photo stays beside every answer.
+
+**Not yet tested:** the model download on a phone that does not already have it, a screen reader, large text, and a camera in use by another app.
 
 </details>
 
 ## Limits
 
 - **Tried by one person with dyscalculia, a friend of the developer.** He used the web app's examples and typed sentences, not photos. The rest of the design follows first-hand accounts and published guidance, which is not the same as many people using it.
-- **No real bill or payslip has been tested,** only test photographs and typed sentences.
+- **No real bill or payslip is in the measured results,** only test photographs and typed sentences. The developer has used the app on his own paper receipts on the Pixel and found them read correctly, but those reads were not recorded or scored, and the photos are not published because they are private.
+- **A number that is partly hidden can be misread and still shown.** A blank box means a check failed; it does not mean every wrong read is caught. Keep the photo in view.
 - **Busy departure boards** are flagged for checking more often than they are answered. Frame one line of the board.
 - **On-device reading** needs the Android app on a phone with Gemini Nano, or desktop Chrome. In a phone's browser the same interface uses the cloud, with consent for each photo.
 - **Cash suggestions** cover USD, CAD, AUD, GBP, EUR, INR and JPY. Tax is one percentage the person types in.
